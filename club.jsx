@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Pavilion } from './pavilion.jsx';
 import { createRoot } from 'react-dom/client';
 import { Invitations, DemoEntry } from './demo-entry.jsx';
-import { leaveDemo, issueDemoReset, resetDemoPassword } from './database/demo-accounts.js';
+import { leaveDemo, issueDemoReset, resetDemoPassword, createDemoAccount, changeDemoPassword } from './database/demo-accounts.js';
 import { localClub } from './database/local-club.js';
 
 const local = typeof DEVICE_BUDGET !== 'undefined' && DEVICE_BUDGET;
@@ -174,6 +174,48 @@ function Treasury({ data, decide, correct, documents }) {
 
 const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator',manager:'Kierownik wydziału'};
 
+function CreateUser({departments,create}) {
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [password,setPassword]=useState(''),[show,setShow]=useState(false),[role,setRole]=useState('member');
+  function generate(){setPassword(Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''));setShow(true);}
+  async function submit(event){
+    event.preventDefault();const form=event.currentTarget,values=Object.fromEntries(new FormData(form));
+    setBusy(true);setMessage('');
+    try{await create({...values,departmentId:values.departmentId||null});form.reset();setPassword('');setShow(false);setRole('member');setMessage('Utworzono konto '+values.login+'. Wymagana zmiana hasła przy pierwszym logowaniu.');setOpen(false);}
+    catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  return <section className="request-form create-user"><h2>Dodaj użytkownika</h2><p>Utwórz konto bez zaproszenia i przekaż login oraz hasło tymczasowe bezpiecznym kanałem. Zapisane hasło nie będzie możliwe do odczytania.</p>
+    {!open?<button onClick={()=>{setOpen(true);setMessage('');}}>Dodaj konto</button>:<form onSubmit={submit}>
+      <label>Login nowego konta<input name="login" autoComplete="off" required minLength="3" maxLength="48"/></label>
+      <label>Imię nowego użytkownika<input name="first_name" maxLength="80"/></label>
+      <label>Nazwisko nowego użytkownika<input name="last_name" maxLength="100"/></label>
+      <label>E-mail nowego użytkownika<input name="email" type="email" maxLength="254"/></label>
+      <label>Funkcja służbowa nowego użytkownika<input name="job_title" maxLength="120"/></label>
+      <label>Rola nowego konta<select name="role" value={role} onChange={e=>setRole(e.target.value)}>{Object.entries(roles).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+      <label>Wydział nowego konta<select name="departmentId" required={role==='member'||role==='manager'} defaultValue=""><option value="">Bez przypisania</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <label>Hasło tymczasowe<input name="password" type={show?'text':'password'} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} minLength="12" maxLength="128" required/></label>
+      <button type="button" className="secondary" disabled={busy} onClick={generate}>Wygeneruj hasło</button>
+      <button type="button" className="secondary" disabled={busy} onClick={()=>setShow(!show)}>{show?'Ukryj hasło':'Pokaż hasło'}</button>
+      <small>Minimum 12 znaków. Zmiana hasła przy pierwszym logowaniu jest obowiązkowa.</small>
+      <button disabled={busy}>Utwórz konto użytkownika</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setOpen(false);setPassword('');setShow(false);setRole('member');setMessage('');}}>Anuluj dodawanie</button>
+    </form>}<p role="status">{message}</p></section>;
+}
+function FirstPassword({change,logout}) {
+  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+  async function submit(event){
+    event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));
+    if(values.newPassword!==values.repeat){setMessage('Hasła muszą być identyczne.');return;}
+    setBusy(true);setMessage('');
+    try{await change({currentPassword:values.currentPassword,newPassword:values.newPassword});}
+    catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  return <section className="account"><h2>Ustaw własne hasło</h2><p>Administrator utworzył konto z hasłem tymczasowym. Przed dostępem do budżetu musisz ustawić własne hasło (minimum 12 znaków).</p>
+    <form onSubmit={submit}><label>Dotychczasowe hasło<input name="currentPassword" type="password" autoComplete="current-password" required maxLength="128"/></label>
+      <label>Nowe hasło<input name="newPassword" type="password" autoComplete="new-password" required minLength="12" maxLength="128"/></label>
+      <label>Powtórz hasło<input name="repeat" type="password" autoComplete="new-password" required minLength="12" maxLength="128"/></label>
+      <button disabled={busy}>Zapisz nowe hasło</button></form>
+    <p role="status">{message}</p></section>;
+}
 function Users({ data, update, changeStatus, reset }) {
   const [resetCode,setResetCode] = useState('');
   const [confirm,setConfirm] = useState(null);
@@ -205,7 +247,7 @@ function Users({ data, update, changeStatus, reset }) {
     <label className="search"><span className="sr-only">Szukaj użytkownika</span><input type="search" placeholder="Szukaj użytkownika…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
     <ul className="people">{visible.map(user=><li key={user.id}>
       <div className="person"><span className={'avatar '+user.role} aria-hidden="true">{user.login.slice(0,2).toLocaleUpperCase('pl')}</span>
-      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small>{user.blocked ? 'Zablokowane' : 'Aktywne'}</small><small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
+      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small>{user.blocked ? 'Zablokowane' : 'Aktywne'}</small>{Boolean(user.must_change_password)&&<small>Wymagana zmiana hasła</small>}<small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <div className="account-actions"><button type="button" className="secondary" disabled={busy || user.id===data.id} onClick={()=>setConfirm({id:user.id,action:'status'})}>{user.blocked?'Odblokuj konto':'Zablokuj konto'}</button>
@@ -265,7 +307,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
+const auditLabels = {user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
 function Audit({rows=[]}) {
   return <section className="request-form admin-audit"><h2>Dziennik administracyjny</h2><p>Ostatnie 200 operacji. Kody i hasła nie są zapisywane.</p>
     {rows.length ? <ul>{rows.map(row=><li key={row.id}><div><strong>{auditLabels[row.action] || row.action}</strong>
@@ -485,6 +527,13 @@ function Club() {
   const documents={upload:async(id,input)=>setData(await (local?localClub({document:{expenseId:id,...input}}):api('/requests/'+encodeURIComponent(id)+'/documents',input))),
     download:id=>local?localClub({downloadDocument:id}):api('/documents/'+encodeURIComponent(id)),
     settle:async(id,input)=>setData(await (local?localClub({settlement:{expenseId:id,...input}}):api('/requests/'+encodeURIComponent(id)+'/settlement',input)))};
+  async function createUser(input){
+    if(local){await createDemoAccount(input);setData(await localClub());}else setData(await api('/users',input));
+  }
+  async function changeFirstPassword(input){
+    if(local) await changeDemoPassword(input);else await api('/change-password',input);
+    setData(null);setNotice('Hasło zmienione. Zaloguj się ponownie.');
+  }
   async function saveDepartment(input) {
     const path = input.id ? '/departments/'+encodeURIComponent(input.id) : '/departments';
     setData(await (local ? localClub({department:input}) : api(path,input)));
@@ -498,11 +547,11 @@ function Club() {
   }
   return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
-    <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika wydziału':'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
+    <main className={entry || !data || data.mustChangePassword ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.mustChangePassword?'Pierwsze logowanie':data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika wydziału':'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
     {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {!entry && data?.dashboard && <FacultyDashboard key={data.id+'-'+data.period.id} data={data}/>}
-    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Categories key={'categories-'+data.period.id} data={data} create={async input=>setData(await (local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await (local?localClub({categoryLimit:input}):api('/category-limits',input)))}/><Audit rows={data.audit}/></div> :
+    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.mustChangePassword?<FirstPassword change={changeFirstPassword}/>:data.role === 'admin' ? <div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Categories key={'categories-'+data.period.id} data={data} create={async input=>setData(await (local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await (local?localClub({categoryLimit:input}):api('/category-limits',input)))}/><Audit rows={data.audit}/></div> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct} documents={documents}/> : data.role==='manager'?<p>Tryb kierownika: podgląd finansów własnego wydziału, bez operacji finansowych.</p> : <Budget data={data} save={save} documents={documents}/> :
       data === null ? (recover ? <ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/> : local ? <DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/> : <Account signIn={setData} recover={()=>setRecover(true)} notice={notice}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
@@ -513,6 +562,6 @@ function Club() {
     {!entry && data && <CorrectionHistory rows={data.corrections}/>}
     {!entry && data && <Archive rows={data.archives}/>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
-    {data && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
+    {data && !data.mustChangePassword && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
 }
 createRoot(document.getElementById('root')).render(<Club/>);

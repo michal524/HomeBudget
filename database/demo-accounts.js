@@ -1,3 +1,4 @@
+import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './account-creation.js';
 import { installFacultyDashboard } from './faculty-dashboard.js';
 import { documentSchema } from './documents.js';
 import { correctionSchema } from './corrections.js';
@@ -19,11 +20,12 @@ export const demoAccounts = [
   {login:'skarbnik@demo',label:'Skarbnik',id:'local-treasurer'},
   {login:'admin@demo',label:'Administrator',id:'local-admin'}
 ];
-export function currentMember(db) {
+export function currentMember(db,allowRestricted=false) {
   const token = sessionStorage.getItem(sessionKey);
   if (!token) return null;
   const row = db.exec('SELECT d.member_id FROM demo_sessions d LEFT JOIN account_state s ON s.member_id=d.member_id WHERE d.token=? AND d.expires>? AND COALESCE(s.blocked,0)=0',[token,Date.now()]);
-  return row[0]?.values[0][0] ?? null;
+  const id=row[0]?.values[0][0]??null;
+  return id&&!allowRestricted&&db.exec(requiresPasswordChange,[id]).length?null:id;
 }
 export async function leaveDemo() {
   const token = sessionStorage.getItem(sessionKey);
@@ -68,8 +70,10 @@ export function useClubDb(operation) {
     const installDocuments = !has('expense_documents');
     if (installDocuments) db.run(documentSchema);
     const installFaculty=installFacultyDashboard((sql,params)=>{let row;db.each(sql,params,value=>{row??=value;});return row;},(sql,params)=>db.run(sql,params),sql=>db.run(sql));
+    const installFirstPassword=!has('first_password_changes');
+    if(installFirstPassword) db.run(firstPasswordSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || result.changed };
   }, './instytucja.sqlite');
 }
 
@@ -173,4 +177,42 @@ export async function resetDemoPassword(token,password) {
     db.run('DELETE FROM demo_sessions WHERE member_id=?',[id]);
     return {changed:true};
   });
+}
+
+// Capture the session before asynchronous hashing and check it again inside the write transaction.
+export async function createDemoAccount(input) {
+  const id=crypto.randomUUID(),account=accountInput(input,id),session=sessionStorage.getItem(sessionKey);
+  const salt=crypto.randomUUID(),hash=await hashPassword(account.password,salt);
+  return useClubDb(db=>{
+    const actor=currentMember(db);
+    if(session!==sessionStorage.getItem(sessionKey)||!actor||!db.exec("SELECT id FROM members WHERE id=? AND role='admin'",[actor]).length)
+      throw new Error('Zaloguj się jako administrator.');
+    const get=(sql,params)=>{let row;db.each(sql,params,value=>{row??=value;});return row;};
+    const details=insertAccount(get,(sql,params)=>db.run(sql,params),id,account,salt+':'+hash);
+    db.run(auditInsert,[actor,id,'user_created',JSON.stringify(details)]);
+    return {changed:true};
+  });
+}
+export async function changeDemoPassword(input) {
+  const {currentPassword,newPassword}=changeInput(input),session=sessionStorage.getItem(sessionKey);
+  const record=await useClubDb(db=>{
+    const id=currentMember(db,true);
+    if(!id) throw new Error('Zaloguj się ponownie.');
+    return {value:{id,hash:db.exec('SELECT password_hash FROM members WHERE id=?',[id])[0]?.values[0][0]}};
+  });
+  const [oldSalt,oldHash]=(record.hash||':').split(':');
+  if(await hashPassword(currentPassword,oldSalt)!==oldHash) throw new Error('Nieprawidłowe dotychczasowe hasło.');
+  const salt=crypto.randomUUID(),hash=await hashPassword(newPassword,salt);
+  await useClubDb(db=>{
+    if(session!==sessionStorage.getItem(sessionKey)||currentMember(db,true)!==record.id||
+      db.exec('SELECT password_hash FROM members WHERE id=?',[record.id])[0]?.values[0][0]!==record.hash)
+      throw new Error('Sesja lub hasło zostały zmienione. Zaloguj się ponownie.');
+    db.run('UPDATE members SET password_hash=? WHERE id=?',[salt+':'+hash,record.id]);
+    db.run(clearPasswordChange,[record.id]);
+    db.run(consumeReset,[record.id]);
+    db.run('DELETE FROM demo_sessions WHERE member_id=?',[record.id]);
+    db.run(auditInsert,[record.id,record.id,'password_changed','{}']);
+    return {changed:true};
+  });
+  if(sessionStorage.getItem(sessionKey)===session) sessionStorage.removeItem(sessionKey);
 }
