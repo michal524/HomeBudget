@@ -458,13 +458,13 @@ try {
   assert.equal((await request('/calendar',{action:'delete',id:publicEvent.id,expectedRevision:2},admin)).status,200);
   assert.ok(!(await snapshotFor(b)).events.some(e=>e.id===publicEvent.id));
   const beforeProfile=await snapshotFor(b);
-  const profile={first_name:'Anna',last_name:'Kowalska',email:'anna@example.test',phone:'+48 123 456 789'};
-  assert.equal((await request('/profile',{...profile,role:'admin',view_budgets:true},b)).status,400);
-  assert.equal((await request('/profile',{...profile,email:'not-an-email'},b)).status,400);
-  assert.equal((await request('/profile',profile,b)).status,200);
+  const ownProfile={first_name:'Anna',last_name:'Kowalska',email:'anna@example.test',phone:'+48 123 456 789'};
+  assert.equal((await request('/profile',{...ownProfile,role:'admin',view_budgets:true},b)).status,400);
+  assert.equal((await request('/profile',{...ownProfile,email:'not-an-email'},b)).status,400);
+  assert.equal((await request('/profile',ownProfile,b)).status,200);
   const afterProfile=await snapshotFor(b);
   assert.equal(afterProfile.own.first_name,'Anna');
-  assert.equal(afterProfile.contact.phone,profile.phone);
+  assert.equal(afterProfile.contact.phone,ownProfile.phone);
   assert.equal(afterProfile.role,beforeProfile.role);
   assert.deepEqual(afterProfile.permissions,beforeProfile.permissions);
   assert.equal(afterProfile.department.id,beforeProfile.department.id);
