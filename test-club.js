@@ -138,5 +138,12 @@ try {
   assert.ok(!JSON.stringify(adminData.audit).includes(reset.token));
   assert.ok(adminData.users.find(u=>u.login==='member1').last_login);
   assert.equal((await (await request('',undefined,b)).json()).audit,undefined);
+  let limited=false;
+  for(let i=0;i<21;i++){
+    const response=await request('/login',{login:'x',password:'x'});
+    if(response.status===429){assert.ok(response.headers.get('retry-after'));limited=true;break;}
+    assert.equal(response.status,400);
+  }
+  assert.ok(limited,'Logowanie musi mieć limit prób');
   console.log('OK: przypisanie wydziału, izolacja, uprawnienia, obie decyzje, saldo i sesje.');
 } finally { await new Promise(resolve=>server.close(resolve)); router.closeDatabase(); rmSync(directory,{recursive:true}); }

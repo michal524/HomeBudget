@@ -27,5 +27,3 @@ export const issueReset = "INSERT INTO password_resets(digest,member_id,expires)
 export const findReset = "SELECT r.member_id FROM password_resets r LEFT JOIN account_state s ON s.member_id=r.member_id WHERE r.digest=? AND r.expires>? AND COALESCE(s.blocked,0)=0";
 export const consumeReset = "DELETE FROM password_resets WHERE member_id=?";
 export const validPassword = password => typeof password === 'string' && password.length >= 8 && password.length <= 128;
-// Report scope: independent read permissions, with no implied authority to approve.
-export const reportScope = value => value === 'department' || value === 'all';
