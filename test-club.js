@@ -362,6 +362,13 @@ try {
   const institution=(await (await request('',undefined,admin)).json()).dashboard;
   assert.ok(institution.some(r=>r.period_id==='2029'&&r.department==='Wydział Architektury'&&r.budget_cents===0));
   assert.ok(institution.some(r=>r.period_id==='2029'&&r.department==='Wydział Inżynierii Środowiska'));
+  const institutionAnalysis=(await (await request('',undefined,admin)).json()).analytics;
+  const analyzed=institutionAnalysis.allocations.find(r=>r.period_id==='2028'&&r.department_id===newUnit.id);
+  assert.equal(analyzed.approved,700);
+  assert.equal(institutionAnalysis.categories.filter(r=>r.period_id==='2028'&&r.department_id===newUnit.id).reduce((sum,r)=>sum+r.approved,0),700);
+  assert.equal(institutionAnalysis.monthly.filter(r=>r.period_id==='2028'&&r.department_id===newUnit.id).reduce((sum,r)=>sum+r.approved,0),700);
+  assert.ok(institutionAnalysis.periods.some(p=>p.id==='2028'&&p.start_date==='2028-01-01'&&p.end_date==='2029-01-01'));
+  assert.ok(institutionAnalysis.allocations.some(r=>r.department_id==='it'));
   const historical= institution.find(r=>r.period_id==='2028'&&r.department_id===newUnit.id);
   assert.equal(historical.approved,700);
   assert.equal(historical.settled_cents,0);
@@ -375,6 +382,9 @@ try {
   assert.equal(manager.role,'manager');
   assert.deepEqual(manager.permissions,{budgets:'department',history:'department',submit_expenses:false,decide_expenses:false});
   assert.ok(manager.dashboard.length>0&&manager.dashboard.every(r=>r.department_id===newUnit.id));
+  for(const key of ['allocations','categories','monthly']) assert.ok(manager.analytics[key].every(r=>r.department_id===newUnit.id));
+  assert.ok(manager.analytics.allocations.length>0);
+  assert.ok(!JSON.stringify(manager.analytics).includes('password_hash'));
   assert.ok(manager.history.every(r=>r.department_id===newUnit.id));
   assert.ok(manager.categoryTotals.every(r=>r.department_id===newUnit.id));
   assert.ok(manager.archives.every(r=>r.department_id===newUnit.id));
@@ -388,6 +398,7 @@ try {
   assert.equal((await request(editPath,{...managerEdit,departmentId:'architecture'},admin)).status,200);
   const moved=(await (await request('',undefined,b)).json());
   assert.ok(moved.dashboard.every(r=>r.department_id==='architecture'));
+  for(const key of ['allocations','categories','monthly'])assert.ok(moved.analytics[key].every(r=>r.department_id==='architecture'));
   assert.equal(moved.history.length,0);
   assert.equal(moved.corrections.length,0);
   assert.equal(moved.requests.length,0);

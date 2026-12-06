@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {readStoredZip} from './test/report-validation.js';
 import express from 'express';
 import { chromium } from 'playwright-core';
 
@@ -466,6 +468,9 @@ try {
   await page.getByRole('heading',{name:'Panel kierownika działu'}).waitFor();
   await dash.getByRole('row').filter({hasText:'Dział Architektury'}).waitFor();
   assert.equal(await dash.getByRole('row').filter({hasText:'Dział Informatyki'}).count(),0);
+  await go('analytics');
+  assert.deepEqual(await page.getByLabel('Dział analizy').locator('option').evaluateAll(elements=>elements.map(e=>e.value)),['','architecture']);
+  assert.equal(await page.getByRole('region',{name:'Analiza działów'}).getByText('Dział Informatyki',{exact:true}).count(),0);
   await go('profile');
   await page.getByLabel('Imię w profilu').fill('Janusz');
   await page.getByLabel('Nazwisko w profilu').fill('Testowy');
@@ -514,6 +519,30 @@ try {
   await dayList.getByRole('button',{name:'Usuń',exact:true}).click();
   await page.getByRole('button',{name:'Potwierdź usunięcie'}).click();
   await page.getByText('Usunięto wydarzenie.').waitFor();
+  await go('today');
+  await go('analytics');
+  await page.getByLabel('Dział analizy').selectOption('it');
+  await page.getByLabel('Okres analizy').selectOption('2027-01');
+  await page.getByLabel('Okres porównania').selectOption('legacy');
+  const analysisSummary=page.getByRole('region',{name:'Podsumowanie analityki'});
+  assert.match(await analysisSummary.innerText(),/95,00/);
+  assert.match(await analysisSummary.innerText(),/5,00/);
+  const [xlsxDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Pobierz Excel (.xlsx)',exact:true}).click()]);
+  assert.match(xlsxDownload.suggestedFilename(),/\.xlsx$/);
+  const xlsx=readStoredZip(await readFile(await xlsxDownload.path()));
+  assert.ok(xlsx['xl/workbook.xml'].includes('Prognoza'));
+  assert.ok(xlsx['xl/worksheets/sheet2.xml'].includes('Dział Informatyki'));
+  assert.ok(!xlsx['xl/worksheets/sheet2.xml'].includes('Dział Architektury'));
+  assert.ok(xlsx['xl/worksheets/sheet2.xml'].includes('<v>95</v>'));
+  const [pdfDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Pobierz PDF',exact:true}).click()]);
+  assert.match(pdfDownload.suggestedFilename(),/\.pdf$/);
+  const pdf=await readFile(await pdfDownload.path());
+  assert.equal(pdf.subarray(0,8).toString(),'%PDF-1.4');
+  assert.match(pdf.toString('latin1'),/\/Type \/Pages \/Count [7-9]/);
+  assert.ok(pdf.length>10000);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.setViewportSize({width:1280,height:800});
   await go('today');
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();

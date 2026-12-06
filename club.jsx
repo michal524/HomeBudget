@@ -1,4 +1,5 @@
 import { Today } from './ui/Today.jsx';
+import { Analytics } from './ui/Analytics.jsx';
 import { EventCalendar, UpcomingEvents, Notifications, Profile } from './ui/WorkspaceTools.jsx';
 import { organizationView, auditFacts } from './ui/organization.js';
 import { maxDocumentBytes } from './database/documents.js';
@@ -540,6 +541,7 @@ function workspaceGroups(data) {
   if(data.role==='member')overview.push(['my-expenses','Moje wydatki','wallet']);
   if(data.role==='treasurer'&&data.permissions?.decide_expenses)overview.push(['decision-queue','Do decyzji','check',data.queue.length]);
   if(data.role==='admin')management.push(['users','Użytkownicy i konta','users'],['departments','Działy organizacji','building'],['periods','Okresy budżetowe','calendar'],['category-settings','Kategorie i limity','list'],['audit','Dziennik operacji','history']);
+  if(data.analytics?.allocations.length)reports.push(['analytics','Analizy finansowe','chart']);
   if(data.budgets)reports.push(['budget-report','Budżety i wykresy','chart']);
   if(data.history)reports.push(['decision-history','Decyzje i dokumenty','file']);
   if(data.categoryTotals)reports.push(['category-report','Raport kategorii','chart']);
@@ -620,7 +622,7 @@ function Club() {
   const active=links.some(([id])=>id===requested)?requested:'today';
   const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
   const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
-  const descriptions={calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const descriptions={analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
@@ -648,6 +650,7 @@ function Club() {
       {active==='periods'&&data.role==='admin'&&<Periods data={data} save={async input=>setData(await(local?localClub({period:input}):api('/periods',input)))}/>}
       {active==='category-settings'&&data.role==='admin'&&<Categories key={data.period.id} data={data} create={async input=>setData(await(local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await(local?localClub({categoryLimit:input}):api('/category-limits',input)))}/>}
       {active==='audit'&&data.role==='admin'&&<Audit rows={data.audit} departments={data.departments} categories={data.categories}/>}
+      {active==='analytics'&&data.analytics&&<Analytics data={data}/>}
       {active==='budget-report'&&data.budgets&&<><TreasuryReport budgets={data.budgets} view="budgets"/><BudgetChart budgets={data.budgets}/></>}
       {active==='decision-history'&&data.history&&<TreasuryReport budgets={data.budgets} history={data.history} view="history" correctionData={data} correct={data.role==='treasurer'?correct:undefined} documents={documents}/>}
       {active==='category-report'&&data.categoryTotals&&<CategoryReport key={data.period.id} rows={data.categoryTotals} period={data.period}/>}
