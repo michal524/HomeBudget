@@ -72,6 +72,28 @@ try {
   await page.getByText('Zaproszenie zostało wykorzystane lub nie istnieje w tej przeglądarce.').waitFor();
   await page.getByRole('button',{name:'Zamknij zaproszenie'}).click();
   assert.equal(seedDownloads,1);
+  await switchAccount('admin@demo');
+  await page.setViewportSize({width:390,height:844});
+  await page.getByLabel('Szukaj użytkownika').fill('test-pracownik');
+  const userRow = page.locator('.people li').filter({hasText:'test-pracownik'});
+  async function editEmployee(role,department) {
+    await userRow.getByRole('button',{name:'Edytuj konto test-pracownik'}).click();
+    await userRow.getByLabel('Wydział',{exact:true}).selectOption(department);
+    await userRow.getByLabel('Rola',{exact:true}).selectOption(role);
+    await userRow.getByRole('button',{name:'Zapisz zmiany'}).click();
+    await page.getByText('Zapisano zmiany dla konta test-pracownik.').waitFor();
+  }
+  await editEmployee('treasurer','it');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  await page.getByRole('button',{name:'Wyloguj'}).click();
+  await login('test-pracownik','lokalne-demo-123');
+  await page.getByRole('heading',{name:'Decyzje skarbnika'}).waitFor();
+  await switchAccount('admin@demo');
+  await editEmployee('member','it');
+  await page.getByRole('button',{name:'Wyloguj'}).click();
+  await login('test-pracownik','lokalne-demo-123');
+  await page.getByRole('heading',{name:'Wydział Informatyki'}).waitFor();
+  await page.setViewportSize({width:1280,height:800});
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();
   await page.getByText('Wpis sprzed migracji').waitFor();

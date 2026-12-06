@@ -27,7 +27,7 @@ export function clubRouter() {
   function snapshot(member) {
     const {role} = db.prepare('SELECT role FROM members WHERE id=?').get(member.id);
     const dept = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(member.id);
-    const result = { login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
+    const result = { id:member.id,login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
       requests:db.prepare(employeeExpenses).all(member.id),
       legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
     if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
@@ -86,7 +86,7 @@ export function clubRouter() {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const { role,departmentId } = req.body ?? {};
     const target = db.prepare('SELECT role FROM members WHERE id=?').get(req.params.id);
-    if (!target || target.role === 'admin' || !['member','treasurer'].includes(role) ||
+    if (!target || (req.params.id === req.member.id && role !== 'admin') || !['member','treasurer','admin'].includes(role) ||
         !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))
       return res.status(400).json({error:'Wybierz konto, rolę i wydział.'});
     db.exec('BEGIN IMMEDIATE');

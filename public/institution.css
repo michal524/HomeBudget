@@ -1,0 +1,79 @@
+:root {
+  --ink:#15352e; --green:#164b3c; --sub:#50645a; --line:#d3dcd2; --paper:#fffcf5;
+  color-scheme:light;
+}
+body { color:var(--ink); background:#f3f4ed; font-family:Inter,"Segoe UI",sans-serif }
+header, main { max-width:1240px; padding-inline:clamp(18px,4vw,60px) }
+header { min-height:80px; gap:20px; border-bottom:1px solid var(--line) }
+header strong { display:flex; align-items:center; gap:12px; font:650 clamp(18px,2.4vw,24px)/1.2 Inter,"Segoe UI",sans-serif; letter-spacing:-.045em }
+header span { margin-left:auto; overflow-wrap:anywhere; color:var(--sub) }
+.brand-mark { display:inline-block; width:34px; height:34px; border-radius:8px; background:var(--green); position:relative; flex:none }
+.brand-mark:before { content:""; position:absolute; inset:8px 7px; background:repeating-linear-gradient(90deg,#d9ebbf 0 3px,transparent 3px 7px); clip-path:polygon(0 30%,100% 0,100% 100%,0 100%) }
+h1,h2,h3,p { overflow-wrap:break-word }
+h1 { font-family:"Instrument Serif",Georgia,serif; font-weight:400; letter-spacing:-.045em; margin:0 }
+h2,h3 { letter-spacing:-.025em; line-height:1.25 }
+.workspace { padding-top:clamp(24px,4vw,54px); padding-bottom:40px }
+.workspace .page-title { margin-bottom:30px }
+.workspace h1 { font-size:clamp(38px,5vw,62px) }
+.access-page { display:grid; grid-template-columns:1.05fr 1fr; gap:0; align-items:stretch; padding-top:clamp(24px,6vw,78px); padding-bottom:48px }
+.access-page .page-title { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; min-height:480px; border-radius:20px 0 0 20px; background-color:#164537; background-image:linear-gradient(#b1cfa910 1px,transparent 1px),linear-gradient(90deg,#b1cfa910 1px,transparent 1px); background-size:24px 24px; color:#f1f5df; padding:clamp(24px,4vw,54px) }
+.access-page h1 { position:relative; z-index:1; max-width:7em; font-size:clamp(42px,5.6vw,74px); line-height:.97 }
+.pavilion { width:calc(100% + 50px); height:auto; align-self:center; margin:22px -25px -30px; pointer-events:none }
+.account,.directory,.request-form,.workspace section:has(>ul:not(.people)),.workspace section:has(>h2 + p):not(.account) { background:#fffefa; border:1px solid var(--line); border-radius:16px; padding:clamp(18px,2.6vw,32px) }
+.access-page .account { display:flex; flex-direction:column; justify-content:center; border-radius:0 20px 20px 0; padding:clamp(26px,4.2vw,58px) }
+.account h2 { font-size:30px; margin:0 0 24px }
+.account form,.admin-layout .request-form form { grid-template-columns:1fr; gap:16px }
+.account details { border-top:1px solid var(--line); padding-top:16px; margin-top:22px; color:var(--sub); font-size:.92rem }
+summary { cursor:pointer; font-weight:600 }
+label { font-size:.88rem; font-weight:600 }
+input,select { color:var(--ink); background:#fff; font-family:inherit; font-weight:400; border:1px solid #aebfb4; border-radius:8px; min-height:43px; padding:8px 11px; max-width:100% }
+button { min-height:42px; border:1px solid transparent; border-radius:8px; padding:8px 16px; background:var(--green); color:#fff; font-weight:650; transition:background .15s ease }
+button:hover { background:#0c392e }
+button.secondary { border-color:#c3d1c6; background:#fffefa; color:var(--green) }
+button.secondary:hover { background:#e9f1e7 }
+button:disabled { opacity:.62; cursor:default }
+a { color:var(--green); text-underline-offset:3px }
+[role=status]:empty { margin:0 }
+[role=alert] { color:#822d18 }
+.admin-layout { display:grid; grid-template-columns:minmax(0,2.25fr) minmax(230px,1fr); align-items:start; gap:18px }
+.directory { padding:0; overflow:hidden }
+.directory-head { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:20px; flex-wrap:wrap }
+.directory-head h2 { margin:0; font-size:22px }
+.directory-head h2 span { font:600 14px/1.5 Inter,"Segoe UI",sans-serif; background:#e6eddf; padding:3px 9px; border-radius:16px; vertical-align:middle }
+.search input { width:185px }
+.people li { display:grid; grid-template-columns:minmax(115px,1.3fr) minmax(85px,1fr) auto auto; gap:12px; align-items:center; padding:16px 20px; border-color:#e0e6dd }
+.person { display:flex; gap:10px; align-items:center; min-width:0 }
+.person strong { font-size:.95rem }
+.person small,.unit { font-size:.78rem; color:var(--sub) }
+.avatar { flex:none; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; color:#225444; background:#dcebdd; font-size:.73rem; font-weight:700 }
+.role-tag { font-size:.73rem; font-weight:650; padding:4px 8px; border-radius:5px; background:#e6efe7; color:#285536 }
+.avatar.treasurer,.role-tag.treasurer { color:#6b4c14; background:#f5eac9 }
+.avatar.admin,.role-tag.admin { color:#4c446a; background:#ece7f4 }
+.edit { min-height:34px; padding:4px 10px; font-size:.83rem }
+.user-edit { grid-column:1/-1; grid-template-columns:1fr 1fr auto auto; padding:15px; background:#eff3ea; border-radius:9px }
+.directory>p:not(:empty) { margin:0 20px 18px }
+.admin-layout>.request-form { border-top:4px solid #75a481 }
+.admin-layout>.request-form p { color:var(--sub); font-size:.9rem }
+.club-metrics { gap:12px; margin:22px 0 }
+.club-metrics article { border:1px solid var(--line); background:#fffefa; border-radius:14px; padding:22px }
+.club-metrics article:first-child { background:var(--green); border-color:var(--green) }
+.club-metrics article:last-child { background:#f4ecd8 }
+.workspace section + section { margin-top:20px }
+.admin-layout>section+section { margin-top:0 }
+footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+@media(max-width:940px) { .admin-layout { grid-template-columns:1fr } .user-edit { grid-template-columns:1fr 1fr } }
+@media(max-width:680px) {
+  header { gap:9px; min-height:66px; padding-block:12px; flex-wrap:wrap }
+  header span { font-size:.75rem }
+  .access-page { grid-template-columns:1fr; padding-top:20px }
+  .access-page .page-title { min-height:145px; border-radius:16px 16px 0 0; justify-content:center }
+  .access-page h1 { max-width:53%; font-size:clamp(34px,7vw,46px) }
+  .pavilion { position:absolute; right:0; bottom:0; width:49%; margin:0 }
+  .access-page .account { border-radius:0 0 16px 16px }
+  .people li { grid-template-columns:minmax(80px,1fr) auto auto; gap:8px; padding:14px }
+  .people .unit { grid-column:1/-1; grid-row:auto; order:3 }
+  .user-edit { order:4; grid-template-columns:1fr }
+  .directory-head { padding:14px }
+  .club-metrics article { padding:14px }
+}

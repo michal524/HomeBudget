@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Pavilion } from './pavilion.jsx';
 import { createRoot } from 'react-dom/client';
 import { Invitations, DemoEntry } from './demo-entry.jsx';
 import { leaveDemo } from './database/demo-accounts.js';
@@ -95,22 +96,40 @@ function Treasury({ data, decide }) {
     <p role="status">{message}</p></section>;
 }
 
-function Users({ data, update }) {
-  const [message,setMessage] = useState('');
-  async function submit(e,id) {
-    e.preventDefault();
-    const values = Object.fromEntries(new FormData(e.currentTarget));
-    try { await update(id,values); setMessage('Zapisano przypisanie.'); }
-    catch (error) { setMessage(error.message); }
-  }
-  return <section><h2>Konta użytkowników</h2>{data.users.map(user=><section key={user.id} className="request-form">
-    <h3>{user.login}</h3>{user.role === 'admin' ? <p>Administrator</p> :
-    <form onSubmit={e=>submit(e,user.id)}><label>Wydział<select name="departmentId" required defaultValue={user.department_id || ''}>
-      <option value="">Wybierz wydział</option>{data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-    <label>Rola<select name="role" defaultValue={user.role}><option value="member">Pracownik</option><option value="treasurer">Skarbnik instytucji</option></select></label>
-    <button>Zapisz przypisanie</button></form>}</section>)}<p role="status">{message}</p></section>;
-}
+const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator'};
 
+function Users({ data, update }) {
+  const [query,setQuery] = useState('');
+  const [editing,setEditing] = useState(null);
+  const [message,setMessage] = useState('');
+  const [busy,setBusy] = useState(false);
+  const department = id => data.departments.find(d=>d.id === id)?.name || 'Bez przypisania';
+  const visible = data.users.filter(user=>
+    [user.login,user.alias,department(user.department_id),roles[user.role]].join(' ').toLocaleLowerCase('pl').includes(query.trim().toLocaleLowerCase('pl')));
+  async function submit(event,user) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    try { await update(user.id,{departmentId:values.departmentId,role:values.role || user.role}); setEditing(null); setMessage('Zapisano zmiany dla konta '+user.login+'.'); }
+    catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+  return <section className="directory"><div className="directory-head"><h2>Użytkownicy <span>{data.users.length}</span></h2>
+    <label className="search"><span className="sr-only">Szukaj użytkownika</span><input type="search" placeholder="Szukaj użytkownika…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+    <ul className="people">{visible.map(user=><li key={user.id}>
+      <div className="person"><span className={'avatar '+user.role} aria-hidden="true">{user.login.slice(0,2).toLocaleUpperCase('pl')}</span>
+      <div><strong>{user.login}</strong>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
+      <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
+      <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
+      {editing===user.id && <form className="user-edit" onSubmit={e=>submit(e,user)}>
+        <label>Wydział<select aria-label="Wydział" name="departmentId" required defaultValue={user.department_id || ''}><option value="">Wybierz wydział</option>
+          {data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <label>Rola<select aria-label="Rola" name="role" disabled={user.id===data.id} defaultValue={user.role}>
+          {Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
+      </form>}</li>)}</ul>
+    {!visible.length && <p>Brak kont pasujących do wyszukiwania.</p>}<p role="status">{message}</p></section>;
+}
 function Club() {
   const [entry,setEntry] = useState(() => local ? new URLSearchParams(location.search).get('zaproszenie') : null);
   async function closeEntry() {
@@ -135,11 +154,11 @@ function Club() {
       setError('');
     } catch { setError('Nie udało się wylogować.'); }
   }
-  return <><header><strong>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
+  return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
-    <main><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
+    <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
-    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' && local ? <Invitations departments={data.departments}/> : data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
+    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))}/>{local && <Invitations departments={data.departments}/>}</div> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
       data === null ? (local ? <DemoEntry signedIn={closeEntry}/> : <Account signIn={setData}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}

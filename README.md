@@ -11,6 +11,8 @@ Po pierwszym otwarciu aplikacja automatycznie pobiera początkową bazę SQLite 
 3. Wpisz testowy login i hasło. Po kliknięciu **Utwórz konto** możesz od razu zgłosić wydatek we wskazanym wydziale.
 4. Użyj **Wyloguj**, aby sprawdzić ponowne logowanie. Zaproszenie działa jeden raz, w tym samym profilu przeglądarki.
 
+Panel administratora pokazuje listę użytkowników tej instancji. Wyszukaj konto, wybierz **Edytuj**, ustaw wydział i rolę, a następnie kliknij **Zapisz zmiany**. Po ponownym zalogowaniu użytkownik trafi do odpowiedniego panelu. Dotychczasowe zgłoszenia zachowują wydział przypisany w chwili ich wysłania.
+
 Przykład obejmuje jedną instytucję i dwa wydziały. W publicznym demo Anna z Wydziału Informatyki zgłasza zakup za 350 zł. Wyloguj się i zaloguj na konto skarbnika, aby zobaczyć kwotę pozostałą po decyzji, zatwierdzić zgłoszenie albo odrzucić je z uzasadnieniem. Po zatwierdzeniu wróć do widoku Anny. Przy początkowym budżecie 2 000 zł dostępne środki wynoszą 1 650 zł.
 
 GitHub Pages zapisuje demo w SQLite na urządzeniu. Wcześniejsze zgłoszenia koła są widoczne w historii, a [budżet osobisty](https://michal524.github.io/HomeBudget/osobisty.html) nadal ma własną bazę.
