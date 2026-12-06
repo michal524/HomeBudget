@@ -118,3 +118,8 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .period-admin .period-confirm { grid-column:1/-1; display:flex; align-items:center; gap:8px }
 .period-confirm input { min-height:0; width:18px; height:18px; flex:none }
 @media(max-width:680px) { .period-admin form { grid-template-columns:1fr } }
+
+.category-admin { grid-column:1/-1 }
+.category-admin .category-create { grid-template-columns:minmax(0,1fr) auto; margin-bottom:18px }
+.category-admin .category-limit { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)) }
+@media(max-width:680px) { .category-admin .category-create { grid-template-columns:1fr } }

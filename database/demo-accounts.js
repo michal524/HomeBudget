@@ -1,3 +1,4 @@
+import { categorySchema } from './categories.js';
 import { periodSchema } from './periods.js';
 import { permissionSchema } from './permissions.js';
 import { accountSchema, recordCreated, recordLogin, issueReset, findReset, consumeReset, auditInsert, resetLifetime, validPassword } from './account-security.js';
@@ -57,8 +58,10 @@ export function useClubDb(operation) {
     if (installPermissions) db.run(permissionSchema);
     const installPeriods = !has('budget_periods');
     if (installPeriods) db.run(periodSchema);
+    const installCategories = !has('expense_category_catalog');
+    if (installCategories) db.run(categorySchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || result.changed };
   }, './instytucja.sqlite');
 }
 

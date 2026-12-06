@@ -1,3 +1,4 @@
+import { catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './categories.js';
 import { activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod } from './periods.js';
 import { permissionQuery, permissionValues, savePermissions, effectivePermissions } from './permissions.js';
 import { changeBlocked, auditInsert, auditQuery, consumeReset } from './account-security.js';
@@ -22,7 +23,13 @@ export function localClub(input) {
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     const get=(sql,params)=>rows(sql,params)[0];
     const run=(sql,params)=>db.run(sql,params);
-    if (input?.period) {
+    if (input?.category) {
+      if(role!=='admin') throw new Error('Zaloguj się jako administrator.');
+      audit(null,'category_created',createCategory(get,run,input.category));
+    } else if (input?.categoryLimit) {
+      if(role!=='admin') throw new Error('Zaloguj się jako administrator.');
+      audit(null,'category_limit_changed',changeCategoryLimit(get,run,input.categoryLimit));
+    } else if (input?.period) {
       if (role!=='admin') throw new Error('Zaloguj się jako administrator.');
       const change=openPeriod(get,run,input.period);
       audit(null,'period_opened',change);
@@ -63,16 +70,19 @@ export function localClub(input) {
       if (!permissions.decide_expenses || !params) throw new Error('Sprawdź decyzję i uzasadnienie.');
       if (get('SELECT member_id FROM expenses WHERE id=?',[input.decision])?.member_id===id) throw new Error('Nie możesz rozpatrzyć własnego zgłoszenia.');
       db.run(decideExpense,params);
-      if (!db.getRowsModified()) throw new Error('Decyzja została już zapisana lub brakuje środków.');
+      if (!db.getRowsModified()) throw new Error('Decyzja została już zapisana lub brakuje środków w budżecie albo limicie kategorii.');
     } else if (input) {
       if (!permissions.submit_expenses || !validRequest(input)) throw new Error('Sprawdź dane zgłoszenia.');
       checkPeriod(get,input.expectedPeriod);
-      db.run(addExpense,[crypto.randomUUID(),departmentId,id,input.purpose.trim(),input.cents]);
+      const category=resolveCategory(get,input.categoryId),expenseId=crypto.randomUUID();
+      db.run(addExpense,[expenseId,departmentId,id,input.purpose.trim(),input.cents]);
+      db.run(setExpenseCategory,[category,expenseId]);
     }
     const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
-    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),
+    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
+      categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
       archives:role==='admin' || updatedPermissions.budgets==='all' ? rows(allArchives) : updatedDept && (role==='member' || updatedPermissions.budgets==='department') ? rows(departmentArchives,[updatedDept]) : undefined,
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
