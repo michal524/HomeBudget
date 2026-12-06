@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 export const demoEmail = 'demo@homebudget.invalid';
 export const connectionOptions = {
   host: process.env.DB_HOST || '127.0.0.1',
+  socketPath: process.env.DB_SOCKET,
   port: Number(process.env.DB_PORT || 3306),
   database: process.env.DB_NAME || 'homebudget',
   user: process.env.DB_USER || 'homebudget',

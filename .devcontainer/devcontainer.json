@@ -1,0 +1,11 @@
+{
+  "name": "HomeBudget",
+  "dockerComposeFile": "compose.yaml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/HomeBudget",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "HomeBudget", "onAutoForward": "notify" } },
+  "postCreateCommand": "npm ci",
+  "postStartCommand": "sh .devcontainer/start.sh",
+  "shutdownAction": "stopCompose"
+}

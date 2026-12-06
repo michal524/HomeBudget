@@ -2,6 +2,14 @@
 
 Pierwszy widok demonstracyjny zespołowego projektu zarządzania budżetem domowym. React wyświetla saldo miesiąca, przychody, wydatki i listę transakcji pobraną z Express. Listę można filtrować według rodzaju transakcji.
 
+## Pokaz projektu na GitHubie
+
+1. Zaloguj się do GitHuba i [otwórz HomeBudget w Codespaces](https://codespaces.new/michal524/HomeBudget). Wybierz gałąź `main` i kliknij **Create codespace**.
+2. Poczekaj na zakończenie konfiguracji. Środowisko uruchamia MySQL i aplikację, zakłada tabele i wprowadza dane przykładowe.
+3. W zakładce **Ports** przy porcie **3000 – HomeBudget** kliknij ikonę **Open in Browser**. Powinno pojawić się pięć transakcji z saldem 4 203,60 zł.
+
+Każda osoba uruchamia własną kopię demonstracyjną. Po pokazie wybierz **Stop codespace**. Wznowienie tego samego środowiska zachowuje dane, a usunięcie środowiska usuwa jego bazę. Uruchomienie wymaga dostępu do repozytorium i dostępnego limitu GitHub Codespaces.
+
 ## Uruchomienie lokalne
 
 Projekt działa z Node.js 24 lub nowszym i MySQL 8.4. Na już skonfigurowanym komputerze uruchom MySQL, wykonaj `npm ci` po pobraniu nowych zależności, a następnie `npm start`. Otwórz http://127.0.0.1:3000. Polecenia npm wykonuj w folderze projektu.
