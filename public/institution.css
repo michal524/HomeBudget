@@ -81,3 +81,10 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .departments li { padding:12px 20px; gap:16px }
 .department-edit { padding:18px 20px; background:#eff3ea; grid-template-columns:repeat(2,minmax(0,1fr)) auto auto }
 @media(max-width:680px) { .department-edit { grid-template-columns:1fr } }
+.budget-scroll { max-width:100%; overflow-x:auto }
+.treasury-budgets table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums }
+.treasury-budgets td,.treasury-budgets th { text-align:right; padding:12px; border-bottom:1px solid var(--line); white-space:nowrap }
+.treasury-budgets th:first-child { text-align:left }
+.treasury-budgets thead { background:#eff3ea; color:var(--sub); font-size:.85rem }
+.history-filters { display:flex; flex-wrap:wrap; gap:16px; margin-block:14px }
+.history-filters label { display:grid; gap:4px; max-width:100% }

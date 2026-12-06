@@ -1,5 +1,5 @@
 import { useClubDb, currentMember, demoAccounts } from './demo-accounts.js';
-import { departmentChange, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
+import { departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
 
 export function localClub(input) {
   return useClubDb(db => {
@@ -42,6 +42,8 @@ export function localClub(input) {
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login')
         .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login})) : [],
+      budgets:role === 'treasurer' ? rows(allBudgets) : [],
+      history:role === 'treasurer' ? rows(decisionHistory) : [],
       queue:role === 'treasurer' ? rows(pendingQueue) : [],
       legacy:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])},
       changed:Boolean(input) };

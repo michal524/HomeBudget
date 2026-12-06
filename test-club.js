@@ -70,6 +70,15 @@ try {
   const reject = '/requests/'+next.requests[0].id+'/decision';
   assert.equal((await request(reject,{status:'rejected'},treasury)).status,400);
   assert.equal((await request(reject,{status:'rejected',reason:'Brak faktury'},treasury)).status,200);
+  const snapshot = await (await request('',undefined,treasury)).json();
+  assert.equal(snapshot.budgets.length,3);
+  assert.equal(snapshot.budgets.find(d=>d.id===newUnit.id).spent,0);
+  assert.equal(snapshot.budgets.find(d=>d.id==='it').spent,35000);
+  assert.deepEqual(snapshot.history.map(row=>row.status),['rejected','approved']);
+  assert.equal(snapshot.history[0].reason,'Brak faktury');
+  assert.equal(snapshot.history[0].department_id,'it');
+  assert.equal(snapshot.history[0].reviewer,'treasurer-test');
+  assert.equal(other.history,undefined);
   const after = await (await request('',undefined,a)).json();
   assert.equal(after.requests[0].reason,'Brak faktury');
   assert.equal(after.department.pending,0);

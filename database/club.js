@@ -41,9 +41,16 @@ export const departmentSchema = `
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) STRICT;
 `;
-export const departmentQuery = `SELECT d.*, COALESCE(SUM(CASE WHEN e.status='approved' THEN e.cents END),0) spent,
+const departmentTotals = `SELECT d.*, COALESCE(SUM(CASE WHEN e.status='approved' THEN e.cents END),0) spent,
   COALESCE(SUM(CASE WHEN e.status='pending' THEN e.cents END),0) pending
-  FROM departments d LEFT JOIN expenses e ON e.department_id=d.id WHERE d.id=? GROUP BY d.id`;
+  FROM departments d LEFT JOIN expenses e ON e.department_id=d.id`;
+export const departmentQuery = departmentTotals + ' WHERE d.id=? GROUP BY d.id';
+export const allBudgets = departmentTotals + ' GROUP BY d.id ORDER BY d.name,d.id';
+export const decisionHistory = `SELECT e.id,e.department_id,d.name department,e.purpose,e.cents,e.status,
+  e.reason,e.decided_at,employee.login employee,reviewer.login reviewer
+  FROM expenses e JOIN departments d ON d.id=e.department_id
+  JOIN members employee ON employee.id=e.member_id LEFT JOIN members reviewer ON reviewer.id=e.decided_by
+  WHERE e.status IN ('approved','rejected') ORDER BY e.decided_at DESC,e.rowid DESC`;
 export const employeeExpenses = `SELECT e.*,d.name department FROM expenses e JOIN departments d ON d.id=e.department_id
   WHERE member_id=? ORDER BY e.created_at DESC,e.rowid DESC`;
 export const pendingQueue = `SELECT e.id,e.purpose,e.cents,d.name department,m.login employee,

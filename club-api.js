@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
+import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
 
 const derive = promisify(scrypt);
 export function clubRouter() {
@@ -30,7 +30,11 @@ export function clubRouter() {
     const result = { id:member.id,login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
       requests:db.prepare(employeeExpenses).all(member.id),
       legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
-    if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
+    if (role === 'treasurer') {
+      result.queue = db.prepare(pendingQueue).all();
+      result.budgets = db.prepare(allBudgets).all();
+      result.history = db.prepare(decisionHistory).all();
+    }
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login').all();

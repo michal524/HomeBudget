@@ -28,6 +28,8 @@ GitHub Pages zapisuje demo w SQLite na urządzeniu. Wcześniejsze zgłoszenia ko
 
 Dane serwerowe są w `.club-data/budget.sqlite`. Wszystkie osoby muszą korzystać z tej samej instancji. Test ról i rozliczenia wydatków: `node test-club.js`.
 
+Po zalogowaniu skarbnik widzi budżet, zatwierdzone wydatki, kwotę oczekującą i dostępne środki każdego wydziału. W sekcji **Historia decyzji** może połączyć filtr wydziału ze statusem decyzji i sprawdzić uzasadnienie odrzucenia.
+
 ## API dla panelu skarbnika
 
 Zalogowany skarbnik pobiera kolejkę z pola `queue` odpowiedzi `GET /api/club`. Każdy wpis zawiera identyfikator, pracownika, wydział, cel, kwotę i dostępny budżet w groszach. Decyzję wysyła do `POST /api/club/requests/:id/decision` jako JSON z polem `status` równym `approved` lub `rejected`. Dla odrzucenia wymagane jest też pole `reason`.

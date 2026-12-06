@@ -72,6 +72,29 @@ function Budget({ data, save }) {
       <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
 }
 
+const decisionDate = new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'});
+
+function TreasuryReport({ budgets, history }) {
+  const [department,setDepartment] = useState('');
+  const [status,setStatus] = useState('');
+  const visible = history.filter(row => (!department || row.department_id===department) && (!status || row.status===status));
+  return <><section className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
+    <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów wydziałów">
+      <table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{budgets.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{money(d.budget_cents)}</td><td>{money(d.spent)}</td>
+        <td>{money(d.pending)}</td><td><strong>{money(d.budget_cents-d.spent)}</strong></td></tr>)}</tbody></table>
+    </div></section>
+    <section className="request-form" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
+      <div className="history-filters"><label>Wydział w historii<select aria-label="Wydział w historii" value={department} onChange={e=>setDepartment(e.target.value)}>
+        <option value="">Wszystkie wydziały</option>{budgets.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+      <label>Status decyzji<select aria-label="Status decyzji" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">Wszystkie decyzje</option><option value="approved">Zatwierdzone</option><option value="rejected">Odrzucone</option></select></label></div>
+      {visible.length ? <ul>{visible.map(row=><li key={row.id}><div><strong>{row.purpose}</strong>
+        <small>{row.department} · {row.employee}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
+        {row.reason && <small>Powód odrzucenia: {row.reason}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
+        <p>Brak decyzji dla wybranych filtrów.</p>}
+    </section></>;
+}
 function Treasury({ data, decide }) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
@@ -86,14 +109,14 @@ function Treasury({ data, decide }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section><h2>Zgłoszenia do decyzji</h2>
+  return <><section><h2>Zgłoszenia do decyzji</h2>
     {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
     {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
       <button value="approved" disabled={busy || row.cents > row.available}>Zatwierdź</button>
       <button className="secondary" value="rejected" disabled={busy}>Odrzuć</button></form></section>)}
-    <p role="status">{message}</p></section>;
+    <p role="status">{message}</p></section><TreasuryReport budgets={data.budgets} history={data.history}/></>;
 }
 
 const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator'};
