@@ -1,5 +1,6 @@
 import React,{useMemo,useState} from 'react';
 import {analyticsReport} from '../database/analytics.js';
+import {InvoiceMetrics} from './Invoices.jsx';
 import {reportDocument,workbookBytes,renderReportPdf,downloadReport} from './report-export.js';
 const currency=new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN'});
 const percent=new Intl.NumberFormat('pl-PL',{style:'percent',maximumFractionDigits:1});
@@ -53,6 +54,7 @@ export function Analytics({data}){
  <label>Dział analizy<select value={currentDepartment} onChange={e=>setDepartment(e.target.value)}><option value="">Wszystkie dostępne działy</option>{depts.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
  <p role="status">{busy?'Generowanie raportu…':message}</p><small>Eksport obejmuje wybrany dział, okres i porównanie oraz dostępne zestawienia historyczne. Raport nie zawiera danych indywidualnych pracowników ani załączników. Kwoty w PLN.</small></section>
  <section className="request-form" aria-label="Podsumowanie analityki"><h2>{report.period?.label||'Brak okresu'}</h2><Totals totals={report.current}/><small>Zatwierdzone wydatki po korektach. Oczekujące nie rezerwują środków; rozliczenie dokumentów nie jest płatnością.</small></section>
+ {report.invoices&&<section className="request-form" aria-label="Analiza faktur i płatności"><h2>Faktury i płatności w wybranym okresie</h2><InvoiceMetrics totals={report.invoices}/><small>{report.invoiceScope==='own'?'Tylko faktury własnych wydatków, niezależnie od szerszego podglądu budżetu. ':''}Stan rejestru na dzień raportu; faktury i płatności nie zwiększają zatwierdzonych wydatków. Anulowane faktury są pomijane.</small></section>}
  <Comparison report={report}/>
  <section className="request-form" aria-label="Wydatki według kategorii"><h2>Struktura wydatków</h2><Bars rows={report.categories}/>{report.categories.length>0&&<div className="budget-scroll" tabIndex="0"><table><thead><tr><th>Kategoria</th><th>Wydatki</th><th>Udział</th></tr></thead><tbody>{report.categories.map(r=><tr key={r.id}><th scope="row">{r.label}</th><td>{money(r.amount)}</td><td>{pct(report.current?.approved?r.amount/report.current.approved:null)}</td></tr>)}</tbody></table></div>}</section>
  <section className="request-form" aria-label="Miesięczne wydatki"><h2>Wydatki według miesiąca decyzji</h2><Bars rows={report.monthly}/><small>Miesiąc zatwierdzenia (UTC), nie miesiąc płatności. Korekty zmieniają kwotę pierwotnego miesiąca. Miesiące bez wydatków nie są wyświetlane.</small>{report.previousMonthly.length>0&&<><h3>Okres porównawczy: {report.comparison?.label}</h3><Bars rows={report.previousMonthly}/></>}</section>

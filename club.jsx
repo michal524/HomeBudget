@@ -1,5 +1,6 @@
 import { Today } from './ui/Today.jsx';
 import { Analytics } from './ui/Analytics.jsx';
+import { Invoices, Suppliers } from './ui/Invoices.jsx';
 import { EventCalendar, UpcomingEvents, Notifications, Profile } from './ui/WorkspaceTools.jsx';
 import { organizationView, auditFacts } from './ui/organization.js';
 import { maxDocumentBytes } from './database/documents.js';
@@ -313,7 +314,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
+const auditLabels = {supplier_create:'Dodanie kontrahenta',supplier_update:'Edycja kontrahenta',supplier_status:'Zmiana statusu kontrahenta',invoice_create:'Rejestracja faktury',invoice_void:'Anulowanie faktury',payment_add:'Rejestracja płatności',payment_reverse:'Odwrócenie zapisu płatności',profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
 function Audit({rows=[],departments=[],categories=[]}) {
   const [query,setQuery]=useState(''),[action,setAction]=useState(''),[limit,setLimit]=useState(15);
   const items=rows.map(row=>({row,facts:auditFacts(row,departments,categories),label:auditLabels[row.action]||'Inna operacja'}));
@@ -548,7 +549,8 @@ function workspaceGroups(data) {
   if(data.corrections?.length)reports.push(['corrections','Korekty finansowe','history']);
   if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
   if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
-  return [['Pulpit',overview],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person']]],['Zarządzanie',management],['Raportowanie',reports]];
+  const finance=data.ledger?[['invoices','Faktury i płatności','file',data.ledger.invoices.filter(r=>r.status==='overdue').length],...(data.ledger.suppliers?[['suppliers','Kontrahenci','building']]:[])]:[];
+  return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person']]],['Zarządzanie',management],['Raportowanie',reports]];
 }
 function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
@@ -622,7 +624,7 @@ function Club() {
   const active=links.some(([id])=>id===requested)?requested:'today';
   const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
   const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
-  const descriptions={analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const descriptions={invoices:'Rejestruj faktury i kontroluj rzeczywiste terminy oraz zapisane płatności.',suppliers:'Zarządzaj bazą dostawców i usługodawców.',analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
@@ -650,6 +652,8 @@ function Club() {
       {active==='periods'&&data.role==='admin'&&<Periods data={data} save={async input=>setData(await(local?localClub({period:input}):api('/periods',input)))}/>}
       {active==='category-settings'&&data.role==='admin'&&<Categories key={data.period.id} data={data} create={async input=>setData(await(local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await(local?localClub({categoryLimit:input}):api('/category-limits',input)))}/>}
       {active==='audit'&&data.role==='admin'&&<Audit rows={data.audit} departments={data.departments} categories={data.categories}/>}
+      {active==='invoices'&&data.ledger&&<Invoices data={data} save={input=>workspaceSave('/invoices','invoice',input)} navigate={navigate} openDocument={async id=>{const doc=await documents.download(id);const bytes=Uint8Array.from(atob(doc.content),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:doc.mime}));const a=document.createElement('a');a.href=url;a.download=doc.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}}/>}
+      {active==='suppliers'&&data.ledger?.suppliers&&<Suppliers ledger={data.ledger} save={input=>workspaceSave('/invoices','invoice',input)}/>}
       {active==='analytics'&&data.analytics&&<Analytics data={data}/>}
       {active==='budget-report'&&data.budgets&&<><TreasuryReport budgets={data.budgets} view="budgets"/><BudgetChart budgets={data.budgets}/></>}
       {active==='decision-history'&&data.history&&<TreasuryReport budgets={data.budgets} history={data.history} view="history" correctionData={data} correct={data.role==='treasurer'?correct:undefined} documents={documents}/>}
