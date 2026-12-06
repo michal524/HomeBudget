@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import express from 'express';
 import { clubRouter } from './club-api.js';
+import { installFacultyDashboard } from './database/faculty-dashboard.js';
 
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// Test an actual old schema, with dependent foreign keys and nonzero budget.
+const migrationDb=new DatabaseSync(':memory:');
+try {
+  migrationDb.exec("PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,login TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT,role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','treasurer','admin'))) STRICT; CREATE TABLE departments(id TEXT PRIMARY KEY,name TEXT NOT NULL,budget_cents INTEGER NOT NULL) STRICT; CREATE TABLE assignments(member_id TEXT PRIMARY KEY REFERENCES members(id),department_id TEXT NOT NULL REFERENCES departments(id)) STRICT; INSERT INTO members VALUES('original','existing','hash','member'); INSERT INTO departments VALUES('it','Wydział Informatyki',123456); INSERT INTO assignments VALUES('original','it');");
+  const migrate=()=>installFacultyDashboard((sql,params)=>migrationDb.prepare(sql).get(...params),(sql,params)=>migrationDb.prepare(sql).run(...params),sql=>migrationDb.exec(sql));
+  assert.equal(migrate(),true);
+  assert.equal(migrationDb.prepare("SELECT budget_cents FROM departments WHERE id='it'").get().budget_cents,123456);
+  assert.equal(migrationDb.prepare("SELECT password_hash FROM members WHERE id='original'").get().password_hash,'hash');
+  assert.equal(migrationDb.prepare('SELECT department_id FROM assignments WHERE member_id=?').get('original').department_id,'it');
+  migrationDb.prepare("UPDATE members SET role='manager' WHERE id='original'").run();
+  assert.equal(migrate(),false);
+  assert.equal(migrationDb.prepare('SELECT COUNT(*) n FROM departments').get().n,6);
+  assert.equal(migrationDb.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+  assert.equal(migrationDb.prepare('PRAGMA foreign_key_check').all().length,0);
+}finally{migrationDb.close();}
 const directory = mkdtempSync(join(tmpdir(),'budget-test-'));
 process.env.CLUB_DB_PATH = join(directory,'test.sqlite');
 const app = express();
@@ -71,7 +87,7 @@ try {
   assert.equal((await request(reject,{status:'rejected'},treasury)).status,400);
   assert.equal((await request(reject,{status:'rejected',reason:'Brak faktury'},treasury)).status,200);
   const snapshot = await (await request('',undefined,treasury)).json();
-  assert.equal(snapshot.budgets.length,3);
+  assert.equal(snapshot.budgets.length,8);
   assert.equal(snapshot.budgets.find(d=>d.id===newUnit.id).spent,0);
   assert.equal(snapshot.budgets.find(d=>d.id==='it').spent,35000);
   assert.deepEqual(snapshot.history.map(row=>row.status),['rejected','approved']);
@@ -98,7 +114,7 @@ try {
   assert.equal((await request(editPath,edit,admin)).status,200);
   let reader = await (await request('',undefined,b)).json();
   assert.equal(reader.own.email,profile.email);
-  assert.equal(reader.budgets.length,3);
+  assert.equal(reader.budgets.length,8);
   assert.equal(reader.history,undefined);
   assert.equal(reader.users,undefined);
   assert.equal((await request(editPath,{...edit,profile:{...profile,email:'niepoprawny'}},admin)).status,400);
@@ -167,7 +183,7 @@ try {
   const readonly=await (await request('',undefined,treasury)).json();
   assert.equal(readonly.permissions.decide_expenses,false);
   assert.equal(readonly.queue,undefined);
-  assert.equal(readonly.budgets.length,3);
+  assert.equal(readonly.budgets.length,8);
   assert.equal((await request(pendingPath,{status:'approved'},treasury)).status,403);
   assert.equal((await request(treasurerPath,{...treasuryEdit,permissions:{...permissions,decide_expenses:true}},admin)).status,200);
   assert.equal((await request(pendingPath,{status:'approved'},treasury)).status,200);
@@ -343,6 +359,39 @@ try {
   assert.equal((await request(attach(plan.id),proof,b)).status,409);
   assert.equal((await request('/documents/'+planState.documents[0].id,undefined,admin)).status,404);
   assert.ok((await (await request('',undefined,admin)).json()).audit.some(r=>r.action==='expense_settled'));
+  const institution=(await (await request('',undefined,admin)).json()).dashboard;
+  assert.ok(institution.some(r=>r.period_id==='2029'&&r.department==='Wydział Architektury'&&r.budget_cents===0));
+  assert.ok(institution.some(r=>r.period_id==='2029'&&r.department==='Wydział Inżynierii Środowiska'));
+  const historical= institution.find(r=>r.period_id==='2028'&&r.department_id===newUnit.id);
+  assert.equal(historical.approved,700);
+  assert.equal(historical.settled_cents,0);
+  assert.equal(historical.missing_count,3);
+  assert.equal(historical.review_count,1);
+  assert.equal(historical.settled_count,0);
+  assert.equal((await request(editPath,{...edit,role:'manager',departmentId:null},admin)).status,400);
+  const managerEdit={...edit,role:'manager',profile:{...profile,view_budgets:true,view_history:true},permissions:{department_budgets:true,department_history:true,submit_expenses:true,decide_expenses:true}};
+  assert.equal((await request(editPath,managerEdit,admin)).status,200);
+  const manager=(await (await request('',undefined,b)).json());
+  assert.equal(manager.role,'manager');
+  assert.deepEqual(manager.permissions,{budgets:'department',history:'department',submit_expenses:false,decide_expenses:false});
+  assert.ok(manager.dashboard.length>0&&manager.dashboard.every(r=>r.department_id===newUnit.id));
+  assert.ok(manager.history.every(r=>r.department_id===newUnit.id));
+  assert.ok(manager.categoryTotals.every(r=>r.department_id===newUnit.id));
+  assert.ok(manager.archives.every(r=>r.department_id===newUnit.id));
+  assert.equal(manager.queue,undefined);
+  assert.equal(manager.users,undefined);
+  assert.equal((await request('/requests',item,b)).status,403);
+  assert.equal((await request('/departments/it',{budgetCents:1000},b)).status,403);
+  assert.equal((await request(decideCategory(ca.id),{status:'approved'},b)).status,403);
+  assert.equal((await request(settle(plan.id),settlement,b)).status,403);
+  assert.equal((await request('/documents/'+planState.documents[0].id,undefined,b)).status,404);
+  assert.equal((await request(editPath,{...managerEdit,departmentId:'architecture'},admin)).status,200);
+  const moved=(await (await request('',undefined,b)).json());
+  assert.ok(moved.dashboard.every(r=>r.department_id==='architecture'));
+  assert.equal(moved.history.length,0);
+  assert.equal(moved.corrections.length,0);
+  assert.equal(moved.requests.length,0);
+  assert.equal(moved.legacy.length,0);
   let limited=false;
   for(let i=0;i<21;i++){
     const response=await request('/login',{login:'x',password:'x'});

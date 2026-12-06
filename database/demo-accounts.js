@@ -1,3 +1,4 @@
+import { installFacultyDashboard } from './faculty-dashboard.js';
 import { documentSchema } from './documents.js';
 import { correctionSchema } from './corrections.js';
 import { categorySchema } from './categories.js';
@@ -66,8 +67,9 @@ export function useClubDb(operation) {
     if (installCorrections) db.run(correctionSchema);
     const installDocuments = !has('expense_documents');
     if (installDocuments) db.run(documentSchema);
+    const installFaculty=installFacultyDashboard((sql,params)=>{let row;db.each(sql,params,value=>{row??=value;});return row;},(sql,params)=>db.run(sql,params),sql=>db.run(sql));
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || result.changed };
   }, './instytucja.sqlite');
 }
 

@@ -27,6 +27,7 @@ const journal = `SELECT j.id,j.expense_id,j.revision,j.before_cents,j.after_cent
 const order=' ORDER BY j.id DESC';
 export const allCorrections=journal+order;
 export const ownCorrections=journal+' WHERE e.member_id=?'+order;
+export const departmentCorrections=journal+' WHERE e.department_id=?'+order;
 export const scopedCorrections=journal+' WHERE e.member_id=? OR e.department_id=?'+order;
 export function correctionInput(input) {
   const {newCents,expectedRevision,expectedPeriod}=input??{};

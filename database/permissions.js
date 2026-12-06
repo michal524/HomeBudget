@@ -16,6 +16,7 @@ export function permissionValues(id,input) {
   return [id,...keys.map(key=>Number(input[key]))];
 }
 export function effectivePermissions(role,department,profile,settings) {
+  if(role==='manager') return {budgets:department?'department':'none',history:department?'department':'none',submit_expenses:false,decide_expenses:false};
   const scope = (all,own) => role==='treasurer' || all ? 'all' : own && department ? 'department' : 'none';
   return {
     budgets:scope(profile?.view_budgets,settings?.department_budgets),

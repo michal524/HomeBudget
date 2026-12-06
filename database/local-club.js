@@ -1,5 +1,6 @@
+import { facultyDashboard } from './faculty-dashboard.js';
 import { attachDocument, readDocument, settleExpense, enrichDocumentState } from './documents.js';
-import { correctExpense, allCorrections, ownCorrections, scopedCorrections } from './corrections.js';
+import { correctExpense, allCorrections, ownCorrections, scopedCorrections, departmentCorrections } from './corrections.js';
 import { catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './categories.js';
 import { activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod } from './periods.js';
 import { permissionQuery, permissionValues, savePermissions, effectivePermissions } from './permissions.js';
@@ -64,7 +65,7 @@ export function localClub(input) {
     } else if (input?.assignment) {
       const edit = input.assignment;
       if (role !== 'admin') throw new Error('Zaloguj się jako administrator.');
-      if ((edit.id === id && edit.role !== 'admin') || !['member','treasurer','admin'].includes(edit.role) ||
+      if ((edit.id === id && edit.role !== 'admin') || !['member','treasurer','admin','manager'].includes(edit.role) || (edit.role==='manager'&&!edit.departmentId) ||
           (edit.departmentId !== null && !db.exec('SELECT id FROM departments WHERE id=?',[edit.departmentId]).length) ||
           !db.exec('SELECT id FROM members WHERE id=?',[edit.id]).length)
         throw new Error('Sprawdź konto, rolę i wydział.');
@@ -93,10 +94,11 @@ export function localClub(input) {
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
     return { value: enrichDocumentState(get,rows,{id,role,permissions:updatedPermissions},{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
-      corrections:role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
+      dashboard:facultyDashboard(rows,role,updatedDept),
+      corrections:role==='manager'?(updatedDept?rows(departmentCorrections,[updatedDept]):[]):role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
       categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
       archives:role==='admin' || updatedPermissions.budgets==='all' ? rows(allArchives) : updatedDept && (role==='member' || updatedPermissions.budgets==='department') ? rows(departmentArchives,[updatedDept]) : undefined,
-      department:rows(departmentQuery,[updatedDept ?? null])[0],requests:rows(employeeExpenses,[id]),
+      department:rows(departmentQuery,[updatedDept ?? null])[0],requests:role==='manager'?[]:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
         .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login})) : [],
@@ -104,7 +106,7 @@ export function localClub(input) {
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,
       queue:updatedPermissions.decide_expenses ? rows(pendingQueue) : undefined,
-      legacy:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}),
+      legacy:role==='manager'?[]:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}),
       changed:Boolean(input) };
   });
 }

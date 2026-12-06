@@ -28,8 +28,8 @@ export class DocumentError extends Error {
 }
 const fail=(message,status)=>{throw new DocumentError(message,status);};
 const metadata='d.id,d.expense_id,d.kind,d.name,d.mime,d.size_bytes,d.created_at';
-const canRead=(expense,actor)=>expense.member_id===actor.id ||
-  actor.role==='treasurer' && (expense.status!=='pending'||actor.permissions.decide_expenses);
+const canRead=(expense,actor)=>actor.role!=='manager' && (expense.member_id===actor.id ||
+  actor.role==='treasurer' && (expense.status!=='pending'||actor.permissions.decide_expenses));
 const proofCount=expense=>`(SELECT COUNT(*) FROM expense_documents doc WHERE doc.expense_id=${expense}.id AND doc.kind<>'quote')`;
 export function expenseDocumentState(get,rows,actor,expenseId) {
   const expense=get(`SELECT e.id,e.member_id,e.status,${effectiveCents('e')} cents,
@@ -46,7 +46,7 @@ export function expenseDocumentState(get,rows,actor,expenseId) {
 }
 export function attachDocument(get,run,actor,expenseId,id,input) {
   const expense=get('SELECT id,member_id,status FROM expenses WHERE id=?',[expenseId]);
-  if(!expense||expense.member_id!==actor.id) fail('Nie znaleziono własnego zgłoszenia.',404);
+  if(actor.role==='manager'||!expense||expense.member_id!==actor.id) fail('Nie znaleziono własnego zgłoszenia.',404);
   const {kind,mime,content}=input??{};
   if(expense.status==='pending'?kind!=='quote':expense.status==='approved'?!proofKinds.includes(kind):true)
     fail('Rodzaj dokumentu nie pasuje do etapu zgłoszenia.',409);
