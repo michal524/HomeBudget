@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: node test-club.js
       - run: node test-organization.mjs
+      - run: node test-analytics.mjs
       - run: npm run build:pages
       - run: node test-pages.js
       - uses: actions/upload-pages-artifact@v3
