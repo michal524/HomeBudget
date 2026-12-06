@@ -355,7 +355,9 @@ try {
   assert.equal(afterReverse.ledger.invoices.find(r=>r.id===testInvoice.id).outstanding,100);
   assert.equal(afterReverse.analytics.invoiceRows.find(r=>r.department_id===newUnit.id).paid,200);
   assert.ok(!JSON.stringify((await (await request('',undefined,b)).json()).ledger).includes('test-private-reference'));
-  const otherInvoice=(await (await request('',undefined,returned)).json()).ledger;
+  const otherInvoiceResponse=await request('',undefined,freshLogin.headers.get('set-cookie').split(';')[0]);
+  assert.equal(otherInvoiceResponse.status,200);
+  const otherInvoice=(await otherInvoiceResponse.json()).ledger;
   assert.ok(!otherInvoice.invoices.some(r=>r.id===testInvoice.id));
   assert.equal((await request('/invoices',{action:'supplier_update',id:supplier.id,expectedRevision:1,...supplierInput,action:'supplier_update',name:'Nowa nazwa testowa'},admin)).status,200);
   assert.equal((await (await request('',undefined,treasury)).json()).ledger.invoices.find(r=>r.id===testInvoice.id).supplier_name,supplierInput.name);
