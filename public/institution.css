@@ -371,3 +371,41 @@ footer {color:var(--sub)}
 .audit-facts dd {margin:2px 0 0;color:var(--ink);font-size:.85rem;font-weight:650;overflow-wrap:anywhere}
 @media(max-width:700px){.today-panel {grid-template-columns:1fr;padding:14px;gap:15px}.today-summary {padding:18px}.today-clock {font-size:2.7rem}.audit-facts {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:350px){.audit-facts {grid-template-columns:1fr}.calendar-grid {gap:2px}}
+
+/* One main task per page. */
+:root{--ink:#172b3b;--green:#17624f;--sub:#4c6270;--canvas:#f3f6f8;--line:#dce5e9}
+.app-header{position:sticky;top:0;z-index:10;min-height:76px;box-shadow:0 2px 8px #183a4610}
+.app-header .brand-title{font-size:clamp(1rem,2vw,1.35rem);letter-spacing:-.035em;font-weight:750}
+.header-account small{font-size:.75rem;margin-top:3px}
+.workspace{grid-template-columns:244px minmax(0,1fr);max-width:1600px;gap:28px;padding-top:24px}
+.workspace-nav{top:96px;max-height:calc(100vh - 116px);padding:10px;background:#fff}
+.nav-group a{min-height:43px;padding:9px 10px;font-size:.86rem}
+.nav-group a[aria-current=page]{background:#e2f1e9;color:#125541;font-weight:750;box-shadow:inset 3px 0 #17624f}
+.nav-group a[aria-current=page] svg{color:#17624f}
+.workspace .page-title{margin:0 0 15px}
+.workspace h1{font-size:clamp(28px,3.2vw,40px)}
+.view-body{min-width:0;display:grid;gap:20px;align-content:start}
+.view-body>section,.view-body>.admin-layout,.view-body>.club-metrics{margin:0!important}
+.view-body>h2{margin-bottom:-10px}
+.view-body .faculty-dashboard{margin:0}
+.quick-section{min-width:0}
+.quick-section h2{margin:0 0 10px;font-size:1.04rem}
+.quick-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+button.quick-link{display:flex;align-items:center;text-align:left;gap:10px;justify-content:space-between;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:14px;min-height:64px;box-shadow:var(--shadow)}
+button.quick-link:hover{background:#e8f4ef;border-color:#a9d0c0}
+.quick-link svg{flex:none;color:#17624f}.quick-link>span:nth-child(2){flex:1}.quick-link small{font-size:.73rem}
+.quick-link>span:last-child{color:#17624f;font-size:1.4rem}
+.role-notice{margin:0;padding:13px 15px;background:#e8f4ef;border:1px solid #c9e2d9;border-radius:10px;color:#24564c;font-size:.88rem}
+.admin-layout{gap:16px}
+.workspace .directory-head h2{margin:0}
+.request-form h2,.expense-list h2,.decision-queue h2{margin:0 0 12px}
+.request-form>p,.expense-list>p{font-size:.9rem;color:var(--sub)}
+.request-form form{align-items:end}
+.create-user form{padding:14px;background:#f7fafb;border-radius:10px}
+.category-admin .category-create,.category-admin .category-limit{padding:14px;background:#f7fafb;border-radius:10px}
+.access-page h1{max-width:100%;font-family:inherit;font-weight:730;font-size:clamp(33px,4.7vw,57px);line-height:1.08;letter-spacing:-.04em}
+.workspace .budget-scroll{scrollbar-color:#b6c8c9 #f1f5f6}
+@media(min-width:1101px){.today-panel{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+@media(max-width:1100px){.workspace{grid-template-columns:215px minmax(0,1fr);gap:18px}}
+@media(max-width:840px){.app-header{position:static}.workspace{display:block}.workspace-nav{position:sticky;top:0;z-index:5;max-height:none;margin-bottom:18px;box-shadow:0 4px 12px #19374612}.nav-group a[aria-current=page]{box-shadow:inset 0 -3px #17624f}.quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.app-header strong{flex:1;min-width:0}.app-header .brand-title{font-size:1rem;overflow-wrap:normal}.app-header .header-account{font-size:.73rem}.app-header .brand-mark{width:30px;height:30px}.workspace{padding-top:10px}.quick-link{font-size:.8rem;padding:10px!important}.quick-link svg{width:16px}.access-page h1{max-width:65%;font-size:clamp(27px,6vw,36px)}}

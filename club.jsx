@@ -3,6 +3,7 @@ import { organizationView, auditFacts } from './ui/organization.js';
 import { maxDocumentBytes } from './database/documents.js';
 import React, { useEffect, useState } from 'react';
 import { Pavilion } from './pavilion.jsx';
+const brandName='Budżet Twojej Organizacji';
 import { createRoot } from 'react-dom/client';
 import { Invitations, DemoEntry } from './demo-entry.jsx';
 import { leaveDemo, issueDemoReset, resetDemoPassword, createDemoAccount, changeDemoPassword } from './database/demo-accounts.js';
@@ -54,7 +55,7 @@ function Account({ signIn, recover, notice }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section className="account"><h2>{register ? 'Nowe konto pracownika' : 'Logowanie pracownika'}</h2>
+  return <section className="account"><h2>{register ? 'Nowe konto pracownika' : 'Zaloguj się do organizacji'}</h2>
     <form onSubmit={submit}><label>Login<input autoComplete="username" required minLength="3" maxLength="48" name="login"/></label>
     <label>Hasło<input autoComplete={register ? 'new-password' : 'current-password'} type="password" required minLength="8" maxLength="128" name="password"/></label>
     <button disabled={busy}>{register ? 'Utwórz konto' : 'Zaloguj się'}</button></form>
@@ -63,7 +64,7 @@ function Account({ signIn, recover, notice }) {
     <p role="status">{message || notice}</p></section>;
 }
 
-function Budget({ data, save, documents }) {
+function Budget({ data, save, documents, summaryOnly=false }) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const dept = data.department;
@@ -86,16 +87,16 @@ function Budget({ data, save, documents }) {
     {[['Dostępne środki',dept.budget_cents-dept.spent],['Budżet działu',dept.budget_cents],
       ['Zatwierdzone wydatki',dept.spent],['Oczekuje na decyzję',dept.pending]].map(([label,amount])=>
       <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
-    {data.permissions?.submit_expenses ? <section id="new-expense" tabIndex={-1} className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
+    {!summaryOnly&&data.permissions?.submit_expenses ? <section id="new-expense" tabIndex={-1} className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
       <label>Cel zakupu<input name="purpose" placeholder="np. materiały do pracowni" required maxLength="255"/></label>
       <label>Kategoria wydatku<select name="categoryId" value={categoryId} onChange={event=>setCategoryId(event.target.value)}>{data.categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <label>Kwota (zł)<input name="amount" type="number" step=".01" min=".01" max="999999999.99" required/></label>
-      <button disabled={busy}>Wyślij zgłoszenie</button></form><p>{categoryLimit?.limit_cents!=null?'Pozostały limit kategorii: '+money(categoryLimit.limit_cents-categoryLimit.spent):'Brak dodatkowego limitu kategorii. Obowiązuje budżet działu.'}</p><p role="status">{message}</p></section> : <p role="status">Nie masz uprawnienia do zgłaszania wydatków. Możesz nadal przeglądać swoje zgłoszenia.</p>}</> :
+      <button disabled={busy}>Wyślij zgłoszenie</button></form><p>{categoryLimit?.limit_cents!=null?'Pozostały limit kategorii: '+money(categoryLimit.limit_cents-categoryLimit.spent):'Brak dodatkowego limitu kategorii. Obowiązuje budżet działu.'}</p><p role="status">{message}</p></section> : !data.permissions?.submit_expenses ? <p role="status">Nie masz uprawnienia do zgłaszania wydatków. Możesz nadal przeglądać swoje zgłoszenia.</p>:null}</> :
     <p>Administrator musi przypisać Twoje konto do działu. Po przypisaniu odśwież stronę.</p>}
-    <section id="my-expenses" tabIndex={-1} className="expense-list"><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
+    {!summaryOnly&&<section id="my-expenses" tabIndex={-1} className="expense-list"><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
       <li className="expense-item" key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · <span className={"expense-status "+row.status}>{statuses[row.status]}</span> · {row.period_label} · {row.category}</small>
       {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b><ExpenseDocuments row={row} actions={documents}/></li>)}</ul> :
-      <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
+      <p>Nie masz jeszcze zgłoszeń.</p>}</section>}</>;
 }
 
 const decisionDate = new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'});
@@ -119,7 +120,7 @@ function BudgetChart({ budgets }) {
     })}</ul>
   </section>;
 }
-function TreasuryReport({ budgets, history, correctionData, correct, documents }) {
+function TreasuryReport({ budgets, history, correctionData, correct, documents, view='all' }) {
   const [department,setDepartment] = useState('');
   const [status,setStatus] = useState('');
   const [period,setPeriod] = useState('');
@@ -128,13 +129,13 @@ function TreasuryReport({ budgets, history, correctionData, correct, documents }
   const periods=Array.from(new Map((history||[]).map(row=>[row.period_id,row.period_label])).entries());
   const departments = budgets ?? Array.from(new Map((history || []).map(row=>[row.department_id,{id:row.department_id,name:row.department}])).values());
   const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status) && (!period || row.period_id===period) && (!category || row.category_id===category));
-  return <>{budgets && <section id="budget-report" tabIndex={-1} className="request-form treasury-budgets"><h2>Budżety działów</h2>
+  return <>{budgets && view!=='history' && <section id="budget-report" tabIndex={-1} className="request-form treasury-budgets"><h2>Budżety działów</h2>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów działów">
       <table><thead><tr>{['Dział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{budgets.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{money(d.budget_cents)}</td><td>{money(d.spent)}</td>
         <td>{money(d.pending)}</td><td><strong>{money(d.budget_cents-d.spent)}</strong></td></tr>)}</tbody></table>
     </div></section>}
-    {history && <section id="decision-history" tabIndex={-1} className="request-form expense-list" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
+    {history && view!=='budgets' && <section id="decision-history" tabIndex={-1} className="request-form expense-list" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
       <div className="history-filters"><label>Dział w historii<select aria-label="Dział w historii" value={department} onChange={e=>setDepartment(e.target.value)}>
         <option value="">Wszystkie działy</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <label>Status decyzji<select aria-label="Status decyzji" value={status} onChange={e=>setStatus(e.target.value)}>
@@ -163,7 +164,7 @@ function Treasury({ data, decide, correct, documents }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <><BudgetChart budgets={data.budgets}/>{data.permissions?.decide_expenses ? <section id="decision-queue" tabIndex={-1} className="decision-queue"><h2>Zgłoszenia do decyzji</h2>
+  return <>{data.permissions?.decide_expenses ? <section id="decision-queue" tabIndex={-1} className="decision-queue"><h2>Zgłoszenia do decyzji</h2>
     {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
     {data.queue.map(row=><section className="request-form decision-card" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department} · {row.category}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
@@ -172,7 +173,7 @@ function Treasury({ data, decide, correct, documents }) {
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
       <button value="approved" disabled={busy || row.member_id===data.id || row.cents > row.available || (row.category_available!=null && row.cents>row.category_available)}>Zatwierdź</button>
       <button className="secondary reject-action" value="rejected" disabled={busy || row.member_id===data.id}>Odrzuć</button></form>{row.member_id===data.id && <p>Własne zgłoszenie musi rozpatrzyć inny skarbnik.</p>}</section>)}
-    <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history} correctionData={data} correct={correct} documents={documents}/></>;
+    <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>;
 }
 
 const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator',manager:'Kierownik działu'};
@@ -531,31 +532,34 @@ const navigationIcons={
 function NavigationIcon({name}) {
   return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={navigationIcons[name]}/></svg>;
 }
-function WorkspaceNav({data}) {
-  const overview=[],management=[],reports=[];
-  overview.push(['today','Strona główna','calendar']);
-  if(data.dashboard) overview.push(['dashboard','Przegląd','dashboard']);
-  if(data.role==='member'){
-    if(data.department) overview.push(['faculty-balance','Mój budżet','wallet']);
-    if(data.permissions?.submit_expenses) overview.push(['new-expense','Nowe zgłoszenie','plus']);
-    overview.push(['my-expenses','Moje wydatki','list']);
-  }
-  if(data.role==='treasurer'&&data.permissions?.decide_expenses) overview.push(['decision-queue','Do decyzji','check',data.queue.length]);
-  if(data.role==='admin'){
-    management.push(['create-user','Nowe konto','plus'],['users','Konta i uprawnienia','users'],['departments','Struktura organizacji','building'],['periods','Okresy finansowe','calendar'],['category-settings','Limity kategorii','list'],['audit','Dziennik operacji','history']);
-  }
-  if(data.budgets) reports.push(['budget-chart','Wykres budżetów','chart'],['budget-report','Zestawienie budżetów','wallet']);
-  if(data.history) reports.push(['decision-history','Decyzje i dokumenty','file']);
-  if(data.categoryTotals) reports.push(['category-report','Raport kategorii','chart']);
-  if(data.corrections?.length) reports.push(['corrections','Korekty','history']);
-  if(data.archives?.length) reports.push(['archives','Archiwum','archive']);
-  const groups=[['Finanse',overview],['Administracja',management],['Raportowanie',reports]];
+function workspaceGroups(data) {
+  const overview=[['today','Strona główna','dashboard']],management=[],reports=[];
+  if(data.role==='member')overview.push(['my-expenses','Moje wydatki','wallet']);
+  if(data.role==='treasurer'&&data.permissions?.decide_expenses)overview.push(['decision-queue','Do decyzji','check',data.queue.length]);
+  if(data.role==='admin')management.push(['users','Użytkownicy i konta','users'],['departments','Działy organizacji','building'],['periods','Okresy budżetowe','calendar'],['category-settings','Kategorie i limity','list'],['audit','Dziennik operacji','history']);
+  if(data.budgets)reports.push(['budget-report','Budżety i wykresy','chart']);
+  if(data.history)reports.push(['decision-history','Decyzje i dokumenty','file']);
+  if(data.categoryTotals)reports.push(['category-report','Raport kategorii','chart']);
+  if(data.corrections?.length)reports.push(['corrections','Korekty finansowe','history']);
+  if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
+  if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
+  return [['Pulpit',overview],['Zarządzanie',management],['Raportowanie',reports]];
+}
+function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
     <div className="nav-identity"><span className="nav-caption">PANEL UŻYTKOWNIKA</span><strong>{roles[data.role]}</strong>{data.department&&<small>{data.department.name}</small>}</div>
-    {groups.filter(([,links])=>links.length).map(([label,links])=><div className="nav-group" key={label}><span className="nav-caption">{label}</span>{links.map(([id,text,icon,count])=><a key={id} href={'#'+id}><NavigationIcon name={icon}/><span>{text}</span>{count>0&&<span className="nav-count">{count}</span>}</a>)}</div>)}
+    {groups.filter(([,links])=>links.length).map(([label,links])=><div className="nav-group" key={label}><span className="nav-caption">{label}</span>{links.map(([id,text,icon,count])=><a key={id} href={'#'+id} aria-current={active===id?'page':undefined} onClick={e=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(id);}}><NavigationIcon name={icon}/><span>{text}</span>{count>0&&<span className="nav-count">{count}</span>}</a>)}</div>)}
   </nav>;
 }
+function QuickLinks({data,groups,navigate}){
+  const wanted=data.role==='admin'?['users','departments','category-settings','audit']:data.role==='treasurer'?['decision-queue','decision-history','budget-report','category-report']:data.role==='manager'?['budget-report','decision-history','category-report','archives']:['my-expenses','decision-history','category-report','archives'];
+  const links=groups.flatMap(([,items])=>items).filter(([id])=>wanted.includes(id));
+  return links.length>0&&<section className="quick-section" aria-label="Szybkie działania"><h2>Szybkie działania</h2><div className="quick-links">{links.map(([id,label,icon,count])=><button type="button" className="quick-link" key={id} onClick={()=>navigate(id)}><NavigationIcon name={icon}/><span>{label}{count>0&&<small>{count} oczekujących</small>}</span><span aria-hidden="true">›</span></button>)}</div></section>;
+}
 function Club() {
+  const [route,setRoute]=useState(()=>location.hash.slice(1)||'today');
+  useEffect(()=>{const listener=()=>setRoute(location.hash.slice(1)||'today');window.addEventListener('hashchange',listener);window.addEventListener('popstate',listener);return()=>{window.removeEventListener('hashchange',listener);window.removeEventListener('popstate',listener);};},[]);
+  function navigate(id,replace=false){const url=new URL(location.href);url.hash=id==='today'?'':id;history[replace?'replaceState':'pushState'](null,'',url);setRoute(id);window.scrollTo(0,0);}
   const [recover,setRecover] = useState(false);
   const [notice,setNotice] = useState('');
   function closeRecovery(message) { setRecover(false); setNotice(message); }
@@ -564,6 +568,7 @@ function Club() {
     const current = await localClub();
     const url = new URL(location.href);
     url.searchParams.delete('zaproszenie');
+    url.hash='';setRoute('today');
     history.replaceState(null,'',url);
     setData(current);
     setEntry(null);
@@ -598,28 +603,50 @@ function Club() {
     try {
       if (local) await leaveDemo(); else await api('/logout',{});
       setData(null);
+      navigate('today',true);
       setError('');
     } catch { setError('Nie udało się wylogować.'); }
   }
   const workspace=Boolean(!entry&&data&&!data.mustChangePassword);
-  return <><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">HomeBudget<small>Finanse organizacji</small></span></strong><span className="header-account">{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel organizacji')}</span>
-    {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
-    <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data}/>}<div className={workspace?'workspace-content':'access-content'}><div className="page-title">{workspace&&<small className="page-eyebrow">HOME BUDGET / {roles[data.role]}</small>}<h1>{entry ? 'Konto pracownika' : !data ? 'Budżet organizacji' : data.mustChangePassword?'Pierwsze logowanie':data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika działu':'Panel pracownika'}</h1>{!workspace && <Pavilion/>}{workspace&&<p className="page-description">{data.role==='admin'?'Zarządzaj strukturą organizacji, użytkownikami i środkami finansowymi.':data.role==='treasurer'?'Kontroluj wydatki, dokumenty i rozliczenia.':data.role==='manager'?'Monitoruj finanse swojego działu.':'Planuj zakupy i śledź ich rozliczenie.'}</p>}</div>
-    {error && <p role="alert">{error}</p>}
-    {workspace&&<Today name={data.own?.first_name||data.login}/>}
-    {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
-    {!entry && data?.dashboard && <FacultyDashboard key={data.id+'-'+data.period.id} data={data}/>}
-    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.mustChangePassword?<FirstPassword change={changeFirstPassword}/>:data.role === 'admin' ? <div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Categories key={'categories-'+data.period.id} data={data} create={async input=>setData(await (local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await (local?localClub({categoryLimit:input}):api('/category-limits',input)))}/><Audit rows={data.audit} departments={data.departments} categories={data.categories}/></div> :
-      data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct} documents={documents}/> : data.role==='manager'?<p>Tryb kierownika: podgląd finansów własnego działu, bez operacji finansowych.</p> : <Budget data={data} save={save} documents={documents}/> :
-      data === null ? (recover ? <ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/> : local ? <DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/> : <Account signIn={setData} recover={()=>setRecover(true)} notice={notice}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
-    {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
-      {data.budgets && <BudgetChart budgets={data.budgets}/>}
-      <TreasuryReport budgets={data.budgets} history={data.history} documents={documents}/>
-    </>}
-    {!entry && data?.categoryTotals && <CategoryReport key={data.period.id} rows={data.categoryTotals} period={data.period}/>}
-    {!entry && data && <CorrectionHistory rows={data.corrections}/>}
-    {!entry && data && <Archive rows={data.archives}/>}
-    {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
-    {data && !data.mustChangePassword && !entry && !installed && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
+  const groups=workspace?workspaceGroups(data):[];
+  const links=groups.flatMap(([,items])=>items);
+  const aliases={'dashboard':'today','faculty-balance':'today','new-expense':'my-expenses','create-user':'users','budget-chart':'budget-report'};
+  const requested=aliases[route]||route;
+  const active=links.some(([id])=>id===requested)?requested:'today';
+  const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
+  const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
+  const descriptions={today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const usersProps=workspace&&data.role==='admin'?{
+    data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
+    changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
+    reset:async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;}const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}
+  }:null;
+  return <><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
+    {data&&!entry&&<button className="secondary" onClick={logout}>Wyloguj</button>}</header>
+    <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data} groups={groups} active={active} navigate={navigate}/>}<div className={workspace?'workspace-content':'access-content'} data-view={workspace?active:undefined}>
+    <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
+    {error&&<p role="alert">{error}</p>}
+    {workspace&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
+    {workspace?<div className="view-body" key={data.id+'-'+active}>
+      {active==='today'&&<><Today name={data.own?.first_name||data.login}/><QuickLinks data={data} groups={groups} navigate={navigate}/>{data.dashboard&&<FacultyDashboard key={data.period.id} data={data}/>}
+        {data.role==='member'&&<Budget data={data} save={save} documents={documents} summaryOnly/>}
+        {data.role==='manager'&&<p className="role-notice">Tryb kierownika: podgląd finansów własnego działu, bez operacji finansowych.</p>}
+        {data.role==='treasurer'&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
+      {active==='my-expenses'&&data.role==='member'&&<Budget data={data} save={save} documents={documents}/>}
+      {active==='decision-queue'&&data.role==='treasurer'&&<Treasury data={data} decide={decide} correct={correct} documents={documents}/>}
+      {active==='users'&&usersProps&&<div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users {...usersProps}/>{local&&<Invitations departments={data.departments}/>}</div>}
+      {active==='departments'&&data.role==='admin'&&<Departments key={data.period.id} data={data} save={saveDepartment}/>}
+      {active==='periods'&&data.role==='admin'&&<Periods data={data} save={async input=>setData(await(local?localClub({period:input}):api('/periods',input)))}/>}
+      {active==='category-settings'&&data.role==='admin'&&<Categories key={data.period.id} data={data} create={async input=>setData(await(local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await(local?localClub({categoryLimit:input}):api('/category-limits',input)))}/>}
+      {active==='audit'&&data.role==='admin'&&<Audit rows={data.audit} departments={data.departments} categories={data.categories}/>}
+      {active==='budget-report'&&data.budgets&&<><TreasuryReport budgets={data.budgets} view="budgets"/><BudgetChart budgets={data.budgets}/></>}
+      {active==='decision-history'&&data.history&&<TreasuryReport budgets={data.budgets} history={data.history} view="history" correctionData={data} correct={data.role==='treasurer'?correct:undefined} documents={documents}/>}
+      {active==='category-report'&&data.categoryTotals&&<CategoryReport key={data.period.id} rows={data.categoryTotals} period={data.period}/>}
+      {active==='corrections'&&<CorrectionHistory rows={data.corrections}/>}
+      {active==='archives'&&<Archive rows={data.archives}/>}
+      {active==='legacy'&&<section className="request-form"><h2>Wcześniejsze zgłoszenia</h2><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></section>}
+    </div>:entry?<DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/>:data?.mustChangePassword?<FirstPassword change={changeFirstPassword}/>:data===null?(recover?<ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/>:local?<DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/>:<Account signIn={value=>{navigate('today',true);setData(value);}} recover={()=>setRecover(true)} notice={notice}/>):!error&&<p role="status">Wczytywanie budżetu…</p>}
+    {workspace&&!installed&&<footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
 }
+
 createRoot(document.getElementById('root')).render(<Club/>);

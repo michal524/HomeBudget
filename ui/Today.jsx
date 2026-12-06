@@ -15,8 +15,8 @@ export function Today({name}){
   const move=delta=>{setMonth(new Date(year,index+delta,1));setSelected(null);};
   return <section id="today" tabIndex={-1} className="today-panel" aria-label="Strona główna i kalendarz">
     <div className="today-summary">
-      <small className="page-eyebrow">Twój dzień w HomeBudget</small>
-      <h2>{name?'Witaj, '+name+'!':'Witaj w HomeBudget!'}</h2>
+      <small className="page-eyebrow">Twój dzień w organizacji</small>
+      <h2>{name?'Witaj, '+name+'!':'Witaj w swoim budżecie!'}</h2>
       <p className="today-date">{dateFormat.format(now)}</p>
       <time className="today-clock" dateTime={now.toISOString()} aria-label="Aktualna godzina">{timeFormat.format(now)}</time>
       <div className="nameday"><span className="today-label">Dzisiaj imieniny</span><strong>{names.slice(0,5).join(', ')||'Brak wpisów'}</strong>
