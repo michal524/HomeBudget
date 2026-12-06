@@ -172,7 +172,7 @@ function Treasury({ data, decide, correct, documents }) {
     <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history} correctionData={data} correct={correct} documents={documents}/></>;
 }
 
-const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator'};
+const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator',manager:'Kierownik wydziału'};
 
 function Users({ data, update, changeStatus, reset }) {
   const [resetCode,setResetCode] = useState('');
@@ -227,7 +227,7 @@ function Users({ data, update, changeStatus, reset }) {
             <option value="none">Brak dodatkowego raportu</option><option value="department">Tylko własny wydział</option><option value="all">Wszystkie wydziały</option></select></label>
           <label><input type="checkbox" name="submit_expenses" defaultChecked={user.submit_expenses!==0}/>Zgłaszanie wydatków (pracownik)</label>
           <label><input type="checkbox" name="decide_expenses" defaultChecked={user.decide_expenses!==0}/>Podejmowanie decyzji (skarbnik)</label>
-          <small>Uprawnienia do operacji obowiązują tylko dla wskazanej roli. Skarbnik zawsze widzi oba raporty; można wyłączyć podejmowanie decyzji. Pracownik zachowuje podgląd własnych zgłoszeń i podstawowych danych swojego wydziału.</small>
+          <small>Uprawnienia do operacji obowiązują tylko dla wskazanej roli. Kierownik wydziału ma wyłącznie podgląd finansowy swojego wydziału, niezależnie od ustawień dodatkowych. Skarbnik zawsze widzi oba raporty; można wyłączyć podejmowanie decyzji. Pracownik zachowuje podgląd własnych zgłoszeń i podstawowych danych swojego wydziału.</small>
         </fieldset>
         <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
       </form>}</li>)}</ul>
@@ -433,6 +433,32 @@ function ExpenseDocuments({row,actions}) {
       <p role="status">{message}</p>
     </details></div>;
 }
+function FacultyDashboard({data}) {
+  const [period,setPeriod]=useState(data.period.id),[department,setDepartment]=useState('');
+  const rows=data.dashboard||[];
+  const periods=Array.from(new Map([[data.period.id,data.period.label],...rows.map(r=>[r.period_id,r.period_label])]).entries());
+  const current=periods.some(([id])=>id===period)?period:data.period.id;
+  const scoped=rows.filter(r=>r.period_id===current);
+  const visible=scoped.filter(r=>!department||r.department_id===department);
+  const sum=key=>visible.reduce((n,r)=>n+r[key],0);
+  const budget=sum('budget_cents'),approved=sum('approved'),settled=sum('settled_cents'),available=budget-approved;
+  const pct=(amount,total)=>total?Math.round(amount/total*1000)/10:0;
+  const metrics=[['Budżet',budget],['Dostępne środki',available],['Rozliczone wydatki',settled],['Zatwierdzone, nierozliczone',approved-settled]];
+  return <section className="request-form faculty-dashboard" aria-label="Dashboard finansowy">
+    <h2>{data.role==='manager'?'Dashboard wydziału':'Dashboard finansowy instytucji'}</h2>
+    <p>{data.role==='manager'?data.department?.name:'Zestawienie wszystkich wydziałów'} · Zatwierdzone wydatki pomniejszają budżet; oczekujące nie rezerwują środków.</p>
+    <div className="history-filters"><label>Okres dashboardu<select value={current} onChange={e=>{setPeriod(e.target.value);setDepartment('');}}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+    {data.role!=='manager'&&<label>Wydział dashboardu<select value={department} onChange={e=>setDepartment(e.target.value)}><option value="">Wszystkie wydziały</option>{scoped.map(r=><option key={r.department_id} value={r.department_id}>{r.department}</option>)}</select></label>}</div>
+    {visible.length?<><div className="faculty-metrics">{metrics.map(([label,amount])=><div key={label} className="faculty-metric"><small>{label}</small><strong>{money(amount)}</strong></div>)}</div>
+    <p>Wykorzystanie budżetu: <strong>{budget?pct(approved,budget)+'%':'Brak przydzielonych środków'}</strong></p>
+    <div className="faculty-track" aria-hidden="true"><span className="faculty-settled" style={{width:pct(settled,budget)+'%'}}/><span className="faculty-approved" style={{width:pct(approved-settled,budget)+'%'}}/></div>
+    <div className="faculty-metrics faculty-counts">{[['Oczekujące zgłoszenia',sum('pending_count')],['Brak dokumentów',sum('missing_count')],['Do weryfikacji',sum('review_count')],['Rozliczone zgłoszenia',sum('settled_count')]].map(([label,count])=><div key={label} className="faculty-metric"><small>{label}</small><strong>{count}</strong></div>)}</div>
+    <p>Kwota oczekujących zgłoszeń: <strong>{money(sum('pending_cents'))}</strong></p>
+    <h3>Porównanie wykorzystania budżetów</h3><div className="budget-scroll" tabIndex="0" role="region" aria-label="Porównanie budżetów dashboardu"><table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Rozliczone','Dostępne','Wykorzystanie'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
+      {visible.map(r=><tr key={r.department_id}><th scope="row">{r.department}</th><td>{money(r.budget_cents)}</td><td>{money(r.approved)}</td><td>{money(r.settled_cents)}</td><td>{money(r.budget_cents-r.approved)}</td><td>{r.budget_cents?pct(r.approved,r.budget_cents)+'%':'—'}</td></tr>)}</tbody></table></div></>:<p>Brak danych dla tego okresu lub przypisanego wydziału.</p>}
+    <small>Rozliczenie oznacza potwierdzenie dokumentów przez skarbnika, nie automatyczne zaksięgowanie płatności.</small>
+  </section>;
+}
 function Club() {
   const [recover,setRecover] = useState(false);
   const [notice,setNotice] = useState('');
@@ -472,11 +498,12 @@ function Club() {
   }
   return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
-    <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
+    <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika wydziału':'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
     {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
+    {!entry && data?.dashboard && <FacultyDashboard key={data.id+'-'+data.period.id} data={data}/>}
     {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Categories key={'categories-'+data.period.id} data={data} create={async input=>setData(await (local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await (local?localClub({categoryLimit:input}):api('/category-limits',input)))}/><Audit rows={data.audit}/></div> :
-      data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct} documents={documents}/> : <Budget data={data} save={save} documents={documents}/> :
+      data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct} documents={documents}/> : data.role==='manager'?<p>Tryb kierownika: podgląd finansów własnego wydziału, bez operacji finansowych.</p> : <Budget data={data} save={save} documents={documents}/> :
       data === null ? (recover ? <ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/> : local ? <DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/> : <Account signIn={setData} recover={()=>setRecover(true)} notice={notice}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
       {data.budgets && <BudgetChart budgets={data.budgets}/>}

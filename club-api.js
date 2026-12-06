@@ -1,3 +1,4 @@
+import { installFacultyDashboard, facultyDashboard } from './database/faculty-dashboard.js';
 import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
 import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections } from './database/corrections.js';
 import { categorySchema, catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './database/categories.js';
@@ -18,6 +19,7 @@ export function clubRouter() {
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
   db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
+  installFacultyDashboard((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),sql=>db.exec(sql));
   db.exec('BEGIN IMMEDIATE');
   try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec(documentSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
@@ -69,6 +71,7 @@ export function clubRouter() {
     const permissions = effectivePermissions(role,dept?.department_id,result.own,db.prepare(permissionQuery).get(member.id));
     result.permissions = permissions;
     result.period = db.prepare(activePeriod).get();
+    result.dashboard=facultyDashboard((sql,params)=>db.prepare(sql).all(...params),role,dept?.department_id);
     result.categories = db.prepare(catalogQuery).all();
     if (role==='admin' || permissions.budgets==='all') result.categoryTotals=db.prepare(allCategoryTotals).all();
     else if(dept && (role==='member' || permissions.budgets==='department')) result.categoryTotals=db.prepare(departmentCategoryTotals).all(dept.department_id);
@@ -245,7 +248,8 @@ export function clubRouter() {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const { role,departmentId } = req.body ?? {};
     const target = db.prepare('SELECT role FROM members WHERE id=?').get(req.params.id);
-    if (!target || (req.params.id === req.member.id && role !== 'admin') || !['member','treasurer','admin'].includes(role) ||
+    if (role==='manager' && !departmentId) return res.status(400).json({error:'Kierownik musi mieć przypisany wydział.'});
+    if (!target || (req.params.id === req.member.id && role !== 'admin') || !['member','treasurer','admin','manager'].includes(role) ||
         (departmentId !== null && (typeof departmentId !== 'string' || !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))))
       return res.status(400).json({error:'Wybierz konto, rolę i wydział.'});
     let values, grants;

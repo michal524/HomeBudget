@@ -6,7 +6,7 @@ export const schema = `
   CREATE TABLE IF NOT EXISTS members (
     id TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT, role TEXT NOT NULL DEFAULT 'member'
-      CHECK(role IN ('member','treasurer','admin'))
+      CHECK(role IN ('member','treasurer','admin','manager'))
   ) STRICT;
   CREATE TABLE IF NOT EXISTS events (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, budget_cents INTEGER NOT NULL CHECK(budget_cents >= 0)
