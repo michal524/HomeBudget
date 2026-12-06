@@ -1,3 +1,4 @@
+import { directoryQuery, profileSchema, profileValues, saveProfile } from './database/profiles.js';
 import express from 'express';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
@@ -10,7 +11,7 @@ export function clubRouter() {
   const directory = new URL('./.club-data/', import.meta.url);
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
-  db.exec(schema + departmentSchema);
+  db.exec(schema + departmentSchema + ';' + profileSchema);
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -30,14 +31,13 @@ export function clubRouter() {
     const result = { id:member.id,login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
       requests:db.prepare(employeeExpenses).all(member.id),
       legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
-    if (role === 'treasurer') {
-      result.queue = db.prepare(pendingQueue).all();
-      result.budgets = db.prepare(allBudgets).all();
-      result.history = db.prepare(decisionHistory).all();
-    }
+    result.own = db.prepare('SELECT * FROM member_profiles WHERE member_id=?').get(member.id);
+    if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
+    if (role === 'treasurer' || result.own?.view_budgets) result.budgets = db.prepare(allBudgets).all();
+    if (role === 'treasurer' || result.own?.view_history) result.history = db.prepare(decisionHistory).all();
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
-      result.users = db.prepare('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login').all();
+      result.users = db.prepare(directoryQuery).all();
     }
     return result;
   }
@@ -102,12 +102,17 @@ export function clubRouter() {
     const { role,departmentId } = req.body ?? {};
     const target = db.prepare('SELECT role FROM members WHERE id=?').get(req.params.id);
     if (!target || (req.params.id === req.member.id && role !== 'admin') || !['member','treasurer','admin'].includes(role) ||
-        !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))
+        (departmentId !== null && (typeof departmentId !== 'string' || !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))))
       return res.status(400).json({error:'Wybierz konto, rolę i wydział.'});
+    let values;
+    try { if (req.body.profile !== undefined) values = profileValues(req.params.id,req.body.profile); }
+    catch (error) { return res.status(400).json({error:error.message}); }
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare('UPDATE members SET role=? WHERE id=?').run(role,req.params.id);
-      db.prepare('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id')
+      if (values) db.prepare(saveProfile).run(...values);
+      if (departmentId === null) db.prepare('DELETE FROM assignments WHERE member_id=?').run(req.params.id);
+      else db.prepare('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id')
         .run(req.params.id,departmentId);
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }

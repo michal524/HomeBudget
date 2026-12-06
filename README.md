@@ -13,6 +13,8 @@ Po pierwszym otwarciu aplikacja automatycznie pobiera początkową bazę SQLite 
 
 W sekcji **Wydziały** administrator może utworzyć wydział z budżetem w złotych lub zmienić jego budżet. Nowy wydział od razu pojawia się przy edycji kont i tworzeniu zaproszeń. Budżet można obniżyć do wysokości już zatwierdzonych wydatków.
 
+W edycji konta można wpisać imię, nazwisko, e-mail i funkcję służbową. Pola wyboru pozwalają osobno nadać podgląd budżetów wszystkich wydziałów oraz historii decyzji. Prawo podejmowania decyzji wynika z roli skarbnika.
+
 Panel administratora pokazuje listę użytkowników tej instancji. Wyszukaj konto, wybierz **Edytuj**, ustaw wydział i rolę, a następnie kliknij **Zapisz zmiany**. Po ponownym zalogowaniu użytkownik trafi do odpowiedniego panelu. Dotychczasowe zgłoszenia zachowują wydział przypisany w chwili ich wysłania.
 
 Przykład obejmuje jedną instytucję i dwa wydziały. W publicznym demo Anna z Wydziału Informatyki zgłasza zakup za 350 zł. Wyloguj się i zaloguj na konto skarbnika, aby zobaczyć kwotę pozostałą po decyzji, zatwierdzić zgłoszenie albo odrzucić je z uzasadnieniem. Po zatwierdzeniu wróć do widoku Anny. Przy początkowym budżecie 2 000 zł dostępne środki wynoszą 1 650 zł.

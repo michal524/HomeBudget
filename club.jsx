@@ -96,23 +96,24 @@ function BudgetChart({ budgets }) {
 function TreasuryReport({ budgets, history }) {
   const [department,setDepartment] = useState('');
   const [status,setStatus] = useState('');
-  const visible = history.filter(row => (!department || row.department_id===department) && (!status || row.status===status));
-  return <><section className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
+  const departments = budgets ?? Array.from(new Map((history || []).map(row=>[row.department_id,{id:row.department_id,name:row.department}])).values());
+  const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status));
+  return <>{budgets && <section className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów wydziałów">
       <table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{budgets.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{money(d.budget_cents)}</td><td>{money(d.spent)}</td>
         <td>{money(d.pending)}</td><td><strong>{money(d.budget_cents-d.spent)}</strong></td></tr>)}</tbody></table>
-    </div></section>
-    <section className="request-form" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
+    </div></section>}
+    {history && <section className="request-form" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
       <div className="history-filters"><label>Wydział w historii<select aria-label="Wydział w historii" value={department} onChange={e=>setDepartment(e.target.value)}>
-        <option value="">Wszystkie wydziały</option>{budgets.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <option value="">Wszystkie wydziały</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <label>Status decyzji<select aria-label="Status decyzji" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="">Wszystkie decyzje</option><option value="approved">Zatwierdzone</option><option value="rejected">Odrzucone</option></select></label></div>
       {visible.length ? <ul>{visible.map(row=><li key={row.id}><div><strong>{row.purpose}</strong>
         <small>{row.department} · {row.employee}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
         {row.reason && <small>Powód odrzucenia: {row.reason}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
         <p>Brak decyzji dla wybranych filtrów.</p>}
-    </section></>;
+    </section>}</>;
 }
 function Treasury({ data, decide }) {
   const [message,setMessage] = useState('');
@@ -147,12 +148,12 @@ function Users({ data, update }) {
   const [busy,setBusy] = useState(false);
   const department = id => data.departments.find(d=>d.id === id)?.name || 'Bez przypisania';
   const visible = data.users.filter(user=>
-    [user.login,user.alias,department(user.department_id),roles[user.role]].join(' ').toLocaleLowerCase('pl').includes(query.trim().toLocaleLowerCase('pl')));
+    [user.login,user.alias,user.first_name,user.last_name,user.job_title,user.email,department(user.department_id),roles[user.role]].join(' ').toLocaleLowerCase('pl').includes(query.trim().toLocaleLowerCase('pl')));
   async function submit(event,user) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
-    try { await update(user.id,{departmentId:values.departmentId,role:values.role || user.role}); setEditing(null); setMessage('Zapisano zmiany dla konta '+user.login+'.'); }
+    try { await update(user.id,{departmentId:values.departmentId || null,role:values.role || user.role,profile:{first_name:values.first_name,last_name:values.last_name,email:values.email,job_title:values.job_title,view_budgets:values.view_budgets === 'on',view_history:values.view_history === 'on'}}); setEditing(null); setMessage('Zapisano zmiany dla konta '+user.login+'.'); }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
@@ -160,14 +161,23 @@ function Users({ data, update }) {
     <label className="search"><span className="sr-only">Szukaj użytkownika</span><input type="search" placeholder="Szukaj użytkownika…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
     <ul className="people">{visible.map(user=><li key={user.id}>
       <div className="person"><span className={'avatar '+user.role} aria-hidden="true">{user.login.slice(0,2).toLocaleUpperCase('pl')}</span>
-      <div><strong>{user.login}</strong>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
+      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <form className="user-edit" onSubmit={e=>submit(e,user)}>
-        <label>Wydział<select aria-label="Wydział" name="departmentId" required defaultValue={user.department_id || ''}><option value="">Wybierz wydział</option>
+        <label>Imię<input name="first_name" maxLength="80" defaultValue={user.first_name || ''}/></label>
+        <label>Nazwisko<input name="last_name" maxLength="100" defaultValue={user.last_name || ''}/></label>
+        <label>E-mail<input type="email" name="email" maxLength="254" defaultValue={user.email || ''}/></label>
+        <label>Funkcja służbowa<input name="job_title" maxLength="120" defaultValue={user.job_title || ''}/></label>
+        <label>Wydział<select aria-label="Wydział" name="departmentId" defaultValue={user.department_id || ''}><option value="">Bez przypisania</option>
           {data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label>Rola<select aria-label="Rola" name="role" disabled={user.id===data.id} defaultValue={user.role}>
           {Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <fieldset className="permissions"><legend>Dodatkowe uprawnienia do podglądu</legend>
+          <label><input type="checkbox" name="view_budgets" defaultChecked={Boolean(user.view_budgets)}/>Budżety wszystkich wydziałów</label>
+          <label><input type="checkbox" name="view_history" defaultChecked={Boolean(user.view_history)}/>Historia decyzji wszystkich wydziałów</label>
+          <small>Skarbnik ma dostęp do obu raportów z racji pełnionej roli.</small>
+        </fieldset>
         <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
       </form>}</li>)}</ul>
     {!visible.length && <p>Brak kont pasujących do wyszukiwania.</p>}<p role="status">{message}</p></section>;
@@ -232,13 +242,17 @@ function Club() {
       setError('');
     } catch { setError('Nie udało się wylogować.'); }
   }
-  return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
+  return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
     {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))}/>{local && <Invitations departments={data.departments}/>}<Departments data={data} save={saveDepartment}/></div> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
       data === null ? (local ? <DemoEntry signedIn={closeEntry}/> : <Account signIn={setData}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
+    {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
+      {data.budgets && <BudgetChart budgets={data.budgets}/>}
+      <TreasuryReport budgets={data.budgets} history={data.history}/>
+    </>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
     {data && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
 }

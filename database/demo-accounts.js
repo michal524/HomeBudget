@@ -1,3 +1,4 @@
+import { profileSchema } from './profiles.js';
 import { withDeviceFile } from './device-file.js';
 import { departmentSchema } from './club.js';
 
@@ -45,8 +46,10 @@ export function useClubDb(operation) {
       const hash = 'HomeBudget-public-demo:bdcbe112b974cf829284ade5d3c54f0598b5ff960b46311e18f8f0fd979b9e04';
       db.run("UPDATE members SET password_hash=? WHERE id IN ('local','local-admin','local-treasurer')",[hash]);
     }
+    const installProfiles = !has('member_profiles');
+    if (installProfiles) db.run(profileSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || result.changed };
   }, './instytucja.sqlite');
 }
 
