@@ -1,3 +1,4 @@
+import { correctExpense, allCorrections, ownCorrections, scopedCorrections } from './corrections.js';
 import { catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './categories.js';
 import { activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod } from './periods.js';
 import { permissionQuery, permissionValues, savePermissions, effectivePermissions } from './permissions.js';
@@ -23,7 +24,10 @@ export function localClub(input) {
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     const get=(sql,params)=>rows(sql,params)[0];
     const run=(sql,params)=>db.run(sql,params);
-    if (input?.category) {
+    if (input?.correction) {
+      if(!permissions.decide_expenses) throw new Error('Wymagane uprawnienie skarbnika do podejmowania decyzji.');
+      audit(null,'expense_corrected',correctExpense(get,run,input.correction.id,id,input.correction));
+    } else if (input?.category) {
       if(role!=='admin') throw new Error('Zaloguj się jako administrator.');
       audit(null,'category_created',createCategory(get,run,input.category));
     } else if (input?.categoryLimit) {
@@ -82,6 +86,7 @@ export function localClub(input) {
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
     return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
+      corrections:role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
       categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
       archives:role==='admin' || updatedPermissions.budgets==='all' ? rows(allArchives) : updatedDept && (role==='member' || updatedPermissions.budgets==='department') ? rows(departmentArchives,[updatedDept]) : undefined,
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:rows(employeeExpenses,[id]),
