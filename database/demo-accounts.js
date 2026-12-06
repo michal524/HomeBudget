@@ -1,3 +1,4 @@
+import { documentSchema } from './documents.js';
 import { correctionSchema } from './corrections.js';
 import { categorySchema } from './categories.js';
 import { periodSchema } from './periods.js';
@@ -63,8 +64,10 @@ export function useClubDb(operation) {
     if (installCategories) db.run(categorySchema);
     const installCorrections = !has('expense_corrections');
     if (installCorrections) db.run(correctionSchema);
+    const installDocuments = !has('expense_documents');
+    if (installDocuments) db.run(documentSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || result.changed };
   }, './instytucja.sqlite');
 }
 

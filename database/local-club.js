@@ -1,3 +1,4 @@
+import { attachDocument, readDocument, settleExpense, enrichDocumentState } from './documents.js';
 import { correctExpense, allCorrections, ownCorrections, scopedCorrections } from './corrections.js';
 import { catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './categories.js';
 import { activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod } from './periods.js';
@@ -24,7 +25,13 @@ export function localClub(input) {
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     const get=(sql,params)=>rows(sql,params)[0];
     const run=(sql,params)=>db.run(sql,params);
-    if (input?.correction) {
+    const actor={id,role,permissions};
+    if(input?.downloadDocument) return {value:readDocument(get,actor,input.downloadDocument)};
+    if(input?.document) {
+      audit(null,'document_attached',attachDocument(get,run,actor,input.document.expenseId,crypto.randomUUID(),input.document));
+    } else if(input?.settlement) {
+      audit(null,'expense_settled',settleExpense(get,run,actor,input.settlement.expenseId,input.settlement));
+    } else if (input?.correction) {
       if(!permissions.decide_expenses) throw new Error('Wymagane uprawnienie skarbnika do podejmowania decyzji.');
       audit(null,'expense_corrected',correctExpense(get,run,input.correction.id,id,input.correction));
     } else if (input?.category) {
@@ -85,7 +92,7 @@ export function localClub(input) {
     const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
-    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
+    return { value: enrichDocumentState(get,rows,{id,role,permissions:updatedPermissions},{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
       corrections:role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
       categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
       archives:role==='admin' || updatedPermissions.budgets==='all' ? rows(allArchives) : updatedDept && (role==='member' || updatedPermissions.budgets==='department') ? rows(departmentArchives,[updatedDept]) : undefined,
@@ -97,7 +104,7 @@ export function localClub(input) {
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,
       queue:updatedPermissions.decide_expenses ? rows(pendingQueue) : undefined,
-      legacy:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])},
+      legacy:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}),
       changed:Boolean(input) };
   });
 }

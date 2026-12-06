@@ -1,3 +1,4 @@
+import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
 import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections } from './database/corrections.js';
 import { categorySchema, catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './database/categories.js';
 import { periodSchema, activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod, periodSpec } from './database/periods.js';
@@ -18,10 +19,11 @@ export function clubRouter() {
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
   db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
   db.exec('BEGIN IMMEDIATE');
-  try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
+  try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec(documentSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
-  app.use(express.json({limit: '8kb'}));
+  const smallJson=express.json({limit:'8kb'});
+  app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (req.method === 'POST' && !req.is('application/json')) return res.sendStatus(415);
@@ -83,7 +85,7 @@ export function clubRouter() {
       result.users = db.prepare(directoryQuery).all();
       result.audit = db.prepare(auditQuery).all();
     }
-    return result;
+    return enrichDocumentState((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).all(...params),{id:member.id,role,permissions},result);
   }
   for (const action of ['register', 'login']) {
     app.post('/' + action, throttle, async (req, res) => {
@@ -265,6 +267,27 @@ export function clubRouter() {
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     res.json(snapshot(req.member));
   });
+  const get=(sql,params)=>db.prepare(sql).get(...params);
+  const run=(sql,params)=>db.prepare(sql).run(...params);
+  function documentActor(member) {
+    const dept=get('SELECT department_id FROM assignments WHERE member_id=?',[member.id]);
+    return {...member,permissions:effectivePermissions(member.role,dept?.department_id,get('SELECT * FROM member_profiles WHERE member_id=?',[member.id]),get(permissionQuery,[member.id]))};
+  }
+  function documentFailure(res,error) { return res.status(error.status||500).json({error:error.status?error.message:'Nie udało się wykonać operacji na dokumentach.'}); }
+  app.post('/requests/:id/documents',express.json({limit:'4200kb'}),(req,res)=>{
+    try { atomic(()=>{const change=attachDocument(get,run,documentActor(req.member),req.params.id,randomUUID(),req.body);audit(req.member.id,null,'document_attached',change);}); }
+    catch(error){return documentFailure(res,error);}
+    res.status(201).json(snapshot(req.member));
+  });
+  app.get('/documents/:id',(req,res)=>{
+    try {res.json(readDocument(get,documentActor(req.member),req.params.id));}
+    catch(error){return documentFailure(res,error);}
+  });
+  app.post('/requests/:id/settlement',(req,res)=>{
+    try { atomic(()=>{const change=settleExpense(get,run,documentActor(req.member),req.params.id,req.body);audit(req.member.id,null,'expense_settled',change);});}
+    catch(error){return documentFailure(res,error);}
+    res.status(201).json(snapshot(req.member));
+  });
   app.post('/requests/:id/corrections', (req,res) => {
     if(req.member.role!=='treasurer'||db.prepare(permissionQuery).get(req.member.id)?.decide_expenses===0)
       return res.status(403).json({error:'Wymagane uprawnienie skarbnika do podejmowania decyzji.'});
@@ -289,6 +312,11 @@ export function clubRouter() {
     if (!db.prepare(decideExpense).run(...params).changes)
       return res.status(409).json({error:'Zgłoszenie jest rozstrzygnięte, niedostępne lub brakuje środków w budżecie albo limicie kategorii.'});
     res.json(snapshot(req.member));
+  });
+  app.use((error,req,res,next)=>{
+    if(error.type==='entity.too.large') return res.status(413).json({error:'Plik lub zgłoszenie przekracza dozwolony rozmiar.'});
+    if(error.type==='entity.parse.failed') return res.status(400).json({error:'Nieprawidłowe dane JSON.'});
+    next(error);
   });
   app.closeDatabase = () => db.close();
   return app;

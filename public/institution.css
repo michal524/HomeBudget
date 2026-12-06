@@ -128,3 +128,14 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .correction-action .correction-form { margin-top:10px; padding:12px; border-radius:8px; background:#edf3ee; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)) }
 .correction-form p { grid-column:1/-1; margin:0 }
 .request-form li:has(>.correction-action) { flex-wrap:wrap }
+
+.expense-documents { flex-basis:100%; min-width:0; margin-top:8px }
+li:has(>.expense-documents) { flex-wrap:wrap }
+.expense-documents details { padding:8px; border:1px solid #d6dfd5; border-radius:8px }
+.expense-documents summary { cursor:pointer; font-weight:600 }
+.expense-documents .document-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:8px 0; overflow-wrap:anywhere }
+.expense-documents .document-form { margin-top:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)) }
+.document-form small,.document-form .document-check { grid-column:1/-1 }
+.document-check { display:flex; align-items:center; gap:8px }
+.document-check input { width:18px; height:18px; min-height:0; flex:none }
+.settlement-state { font-weight:600 }
