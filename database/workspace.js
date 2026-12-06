@@ -1,3 +1,4 @@
+import { invoiceSnapshot, invoiceNotifications } from './invoices.js';
 import { analyticsSnapshot } from './analytics.js';
 import { profileValues } from './profiles.js';
 
@@ -106,8 +107,9 @@ export function notificationItems(result,today=localToday()){
   if(level)add('budget:'+row.period_id+':'+row.department_id+':'+level,'budget','Wykorzystano co najmniej '+level+'% budżetu',row.department,'today');
  }
  const end=new Date(today+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+7);const until=end.toISOString().slice(0,10);
- for(const row of result.events||[])if(row.event_date>=today&&row.event_date<=until)add('event:'+row.id+':'+row.revision,'event',row.event_date===today?'Wydarzenie dzisiaj':'Nadchodzące wydarzenie',row.title+' · '+row.event_date+(row.event_time?' '+row.event_time:''),'calendar',row.event_date);
+ for(const row of result.events||[])if(row.source!=='invoice'&&row.event_date>=today&&row.event_date<=until)add('event:'+row.id+':'+row.revision,'event',row.event_date===today?'Wydarzenie dzisiaj':'Nadchodzące wydarzenie',row.title+' · '+row.event_date+(row.event_time?' '+row.event_time:''),'calendar',row.event_date);
  // Current actionable notifications, not a second accounting/audit log.
+ if(result.ledger)items.push(...invoiceNotifications(result.ledger,today));
  return items.sort((a,b)=>a.type==='event'&&b.type==='event'?a.date.localeCompare(b.date):a.type==='event'?-1:b.type==='event'?1:b.date.localeCompare(a.date)||a.key.localeCompare(b.key));
 }
 export function enrichWorkspace(get,rows,actor,result){
@@ -116,6 +118,8 @@ export function enrichWorkspace(get,rows,actor,result){
  result.contact=get('SELECT phone FROM member_contacts WHERE member_id=?',[actor.id])||{phone:''};
  result.account=get('SELECT created_at,last_login FROM account_state WHERE member_id=?',[actor.id])||{};
  result.calendarToday=localToday();
+ result.ledger=invoiceSnapshot(rows,actor,result,result.calendarToday);
+ result.events=[...result.events,...result.ledger.events].sort((a,b)=>a.event_date.localeCompare(b.event_date)||a.event_time.localeCompare(b.event_time)||a.id.localeCompare(b.id));
  result.analytics=analyticsSnapshot(rows,result);
  const read=new Set(rows('SELECT notification_key FROM notification_reads WHERE member_id=?',[actor.id]).map(r=>r.notification_key));
  result.notifications=notificationItems(result,result.calendarToday).map(item=>({...item,read:read.has(item.key)}));

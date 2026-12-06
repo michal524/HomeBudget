@@ -1,3 +1,4 @@
+import { invoiceTotals } from './invoices.js';
 import { effectiveCents } from './corrections.js';
 
 // Only aggregates. Never include purposes, employees, invoices or any additional
@@ -27,7 +28,8 @@ export function analyticsSnapshot(rows,result){
   SUM(${effectiveCents('e')}) approved FROM expenses e JOIN expense_periods ep ON ep.expense_id=e.id
   WHERE e.status='approved' AND e.decided_at IS NOT NULL`+(all?'':' AND e.department_id=?')+
   ' GROUP BY ep.period_id,e.department_id,substr(e.decided_at,1,7) ORDER BY month',all?[]:[departmentId])).filter(allowed);
- return {periods,allocations:budgetRows,categories,monthly};
+ const invoiceRows=result.ledger?.invoices.filter(allowed).map(r=>({period_id:r.period_id,department_id:r.department_id,cents:r.cents,paid:r.paid,outstanding:r.outstanding,status:r.status,due_date:r.due_date}));
+ return {periods,allocations:budgetRows,categories,monthly,invoiceRows,invoiceScope:result.ledger?.scope};
 }
 
 const dayMs=86400000;
@@ -78,5 +80,6 @@ export function analyticsReport(data,{periodId,comparisonId,departmentId='',year
   usageDifference:current.usage!==null&&prior.usage!==null?current.usage-prior.usage:null,
   differentDepartments:selected.map(r=>r.department_id).sort().join('|')!==previous.map(r=>r.department_id).sort().join('|')
  }:null;
- return {period,comparison,current,prior,selected,previous,categories,categoryRows,monthly,previousMonthly,years,selectedYear,annual,history,comparability,forecast:forecast(period,current,today)};
+ const invoices=data.invoiceRows?invoiceTotals(data.invoiceRows.filter(r=>scope(r)&&r.period_id===periodId),today):null;
+ return {period,comparison,current,prior,selected,previous,categories,categoryRows,monthly,previousMonthly,years,selectedYear,annual,history,comparability,invoices,invoiceScope:data.invoiceScope,forecast:forecast(period,current,today)};
 }

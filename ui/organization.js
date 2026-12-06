@@ -12,6 +12,7 @@ export function organizationView(data){
     if(Array.isArray(data[key]))result[key]=data[key].map(row=>transform(row,['name','department','department_name']));
   }
   if(data.analytics)result.analytics={...data.analytics,allocations:data.analytics.allocations.map(row=>transform(row,['department']))};
+  if(data.ledger)result.ledger={...data.ledger,invoices:data.ledger.invoices.map(row=>transform(row,['department'])),eligible:data.ledger.eligible.map(row=>transform(row,['department']))};
   return result;
 }
 const roleNames={admin:'Administrator',manager:'Kierownik działu',member:'Pracownik',treasurer:'Skarbnik'};
@@ -41,6 +42,9 @@ export function auditFacts(row,departments=[],categories=[]){
       add('Poprzedni limit',d.previousLimitCents===null?'Bez limitu':amount(d.previousLimitCents));
       add('Nowy limit',d.limitCents===null?'Bez limitu':amount(d.limitCents));break;
     case 'calendar_create':case 'calendar_update':case 'calendar_delete':add('Zakres',d.scope==='organization'?'Cała organizacja':'Dział');if(d.departmentId)add('Dział',department(d.departmentId));break;
+    case 'supplier_create':case 'supplier_update':add('Kontrahent',d.name);break;
+    case 'supplier_status':add('Aktywny',yes(d.active));break;
+    case 'invoice_create':case 'invoice_void':case 'payment_add':case 'payment_reverse':add('Dział',department(d.departmentId));add('Kwota',amount(d.cents));break;
     case 'category_created':add('Kategoria',d.name);break;
     case 'department_change':add('Dział',d.name?unitName(d.name):department(d.id));add('Budżet',amount(d.budgetCents));break;
     case 'period_opened':add('Zamknięty okres',period(d.previous));add('Nowy okres',period(d.next));break;

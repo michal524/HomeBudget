@@ -1,3 +1,4 @@
+import { invoiceSchema } from './invoices.js';
 import { workspaceSchema } from './workspace.js';
 import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './account-creation.js';
 import { installFacultyDashboard } from './faculty-dashboard.js';
@@ -75,8 +76,10 @@ export function useClubDb(operation) {
     if(installFirstPassword) db.run(firstPasswordSchema);
     const installWorkspace=!has('organization_events');
     if(installWorkspace) db.run(workspaceSchema);
+    const installInvoices=!has('registered_invoices');
+    if(installInvoices) db.run(invoiceSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || result.changed };
   }, './instytucja.sqlite');
 }
 
