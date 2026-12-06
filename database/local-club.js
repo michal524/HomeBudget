@@ -1,3 +1,4 @@
+import { requiresPasswordChange } from './account-creation.js';
 import { facultyDashboard } from './faculty-dashboard.js';
 import { attachDocument, readDocument, settleExpense, enrichDocumentState } from './documents.js';
 import { correctExpense, allCorrections, ownCorrections, scopedCorrections, departmentCorrections } from './corrections.js';
@@ -11,11 +12,15 @@ import { departmentChange, departmentQuery, employeeExpenses, allBudgets, decisi
 
 export function localClub(input) {
   return useClubDb(db => {
-    const id = currentMember(db);
+    const id = currentMember(db,true);
     if (!id) { if(input) throw new Error('Zaloguj się ponownie.'); return {value:null}; }
     const profile = db.exec('SELECT m.login,a.department_id,m.role FROM members m LEFT JOIN assignments a ON a.member_id=m.id WHERE m.id=?',[id])[0]?.values[0];
     if (!profile) throw new Error('Nie znaleziono konta w tej przeglądarce.');
     const [login, departmentId, role] = profile;
+    if(db.exec(requiresPasswordChange,[id]).length) {
+      if(input) throw new Error('Najpierw zmień hasło tymczasowe.');
+      return {value:{id,login,mustChangePassword:true}};
+    }
     function rows(query, params = []) {
       const result = [];
       db.each(query,params,row=>result.push(row));

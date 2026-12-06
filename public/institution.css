@@ -148,3 +148,7 @@ li:has(>.expense-documents) { flex-wrap:wrap }
 .faculty-settled { background:#245849 }.faculty-approved { background:#d6a64b }
 .faculty-dashboard table { width:100%; border-collapse:collapse; text-align:left }.faculty-dashboard th,.faculty-dashboard td { padding:8px; border-bottom:1px solid #d6dfd5; white-space:nowrap }
 @media(max-width:850px){.faculty-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.create-user {grid-column:1/-1}
+.create-user form {grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.create-user form small {grid-column:1/-1}

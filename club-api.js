@@ -1,3 +1,4 @@
+import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './database/account-creation.js';
 import { installFacultyDashboard, facultyDashboard } from './database/faculty-dashboard.js';
 import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
 import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections, departmentCorrections } from './database/corrections.js';
@@ -23,6 +24,7 @@ export function clubRouter() {
   db.exec('BEGIN IMMEDIATE');
   try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec(documentSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
+  db.exec(firstPasswordSchema);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
   app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
@@ -61,7 +63,9 @@ export function clubRouter() {
     }
     next();
   }
+  const mustChange=id=>Boolean(db.prepare(requiresPasswordChange).get(id));
   function snapshot(member) {
+    if(mustChange(member.id)) return {id:member.id,login:member.login,mustChangePassword:true};
     const {role} = db.prepare('SELECT role FROM members WHERE id=?').get(member.id);
     const dept = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(member.id);
     const result = { id:member.id,login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
@@ -151,6 +155,35 @@ export function clubRouter() {
     req.member = db.prepare('SELECT m.id,m.login,m.role FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?')
       .get(sessionKey(req),Date.now());
     if (!req.member || blocked(req.member.id)) return res.status(401).json({error:'Zaloguj się do budżetu koła.'});
+    next();
+  });
+  // A restricted session may only read the minimal login state, log out, or change its password.
+  app.post('/change-password',throttle,async(req,res)=>{
+    let input;
+    try{input=changeInput(req.body);}catch(error){return res.status(400).json({error:error.message});}
+    const id=req.member.id;
+    const previous=db.prepare('SELECT password_hash FROM members WHERE id=?').get(id)?.password_hash;
+    if(!previous) return res.status(401).json({error:'Zaloguj się ponownie.'});
+    const [oldSalt,oldHash]=previous.split(':');
+    const verified=await derive(input.currentPassword,oldSalt,64);
+    if(!timingSafeEqual(verified,Buffer.from(oldHash,'hex'))) return res.status(403).json({error:'Nieprawidłowe dotychczasowe hasło.'});
+    const salt=randomBytes(16).toString('hex'),hash=await derive(input.newPassword,salt,64);
+    const changed=atomic(()=>{
+      const active=db.prepare('SELECT member_id FROM sessions WHERE token=? AND expires>?').get(sessionKey(req),Date.now());
+      if(active?.member_id!==id||blocked(id)||db.prepare('SELECT password_hash FROM members WHERE id=?').get(id)?.password_hash!==previous) return false;
+      db.prepare('UPDATE members SET password_hash=? WHERE id=?').run(salt+':'+hash.toString('hex'),id);
+      db.prepare(clearPasswordChange).run(id);
+      db.prepare(consumeReset).run(id);
+      db.prepare('DELETE FROM sessions WHERE member_id=?').run(id);
+      audit(id,id,'password_changed',{});
+      return true;
+    });
+    if(!changed) return res.status(409).json({error:'Sesja lub hasło zostały zmienione. Zaloguj się ponownie.'});
+    res.clearCookie('club_session',{path:'/api/club'}).sendStatus(204);
+  });
+  app.use((req,res,next)=>{
+    if(mustChange(req.member.id)&&!(req.method==='GET'&&req.path==='/'))
+      return res.status(403).json({error:'Najpierw zmień hasło tymczasowe.',mustChangePassword:true});
     next();
   });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
@@ -245,6 +278,24 @@ export function clubRouter() {
       audit(req.member.id,id,'password_reset_issued',{});
     });
     res.json({token,data:snapshot(req.member)});
+  });
+  app.post('/users',async(req,res)=>{
+    if(req.member.role!=='admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    const id=randomUUID();
+    let account;
+    try{account=accountInput(req.body,id);}catch(error){return res.status(400).json({error:error.message});}
+    const salt=randomBytes(16).toString('hex'),hash=await derive(account.password,salt,64);
+    try {
+      const created=atomic(()=>{
+        const actor=db.prepare("SELECT m.id,m.role FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?").get(sessionKey(req),Date.now());
+        if(actor?.id!==req.member.id||actor.role!=='admin'||blocked(actor.id)||mustChange(actor.id)) return false;
+        const details=insertAccount((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),id,account,salt+':'+hash.toString('hex'));
+        audit(actor.id,id,'user_created',details);
+        return true;
+      });
+      if(!created) return res.status(403).json({error:'Brak aktywnego uprawnienia administratora.'});
+    }catch(error){return res.status(409).json({error:error.message});}
+    res.status(201).json(snapshot(req.member));
   });
   app.post('/users/:id', (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
