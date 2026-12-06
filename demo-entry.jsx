@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { enterDemo, inviteDepartment, issueInvite } from './database/demo-accounts.js';
+import { demoAccounts, enterDemo, inviteDepartment, issueInvite } from './database/demo-accounts.js';
 
 export function Invitations({ departments }) {
   const [link,setLink] = useState('');
@@ -38,12 +38,15 @@ export function DemoEntry({ token, signedIn, cancel }) {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section className="account"><h2>{token ? 'Rejestracja z zaproszenia' : 'Logowanie pracownika'}</h2>
+  return <section className="account"><h2>{token ? 'Rejestracja z zaproszenia' : 'Zaloguj się'}</h2>
     {department && <p>Twój wydział: <strong>{department}</strong></p>}
     {(!token || department) && <form onSubmit={submit}>
       <label>Login<input name="login" autoComplete="username" required minLength="3" maxLength="48"/></label>
       <label>Hasło<input name="password" type="password" autoComplete={token ? 'new-password' : 'current-password'} required minLength="8" maxLength="128"/></label>
       <button disabled={busy}>{token ? 'Utwórz konto' : 'Zaloguj się'}</button>
     </form>}
-    <p role="status">{message}</p><button className="secondary" onClick={cancel}>Wróć do demo</button></section>;
+    {!token && <details><summary>Dane do testowania</summary>
+      <ul>{demoAccounts.map(account=><li key={account.id}>{account.label}<strong>{account.login}</strong></li>)}</ul>
+      <p>Hasło kont testowych: <strong>BudzetDemo1</strong></p></details>}
+    <p role="status">{message}</p>{token && <button className="secondary" onClick={cancel}>Zamknij zaproszenie</button>}</section>;
 }

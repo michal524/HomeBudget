@@ -22,7 +22,21 @@ try {
   page.on('response',response=>{
     if (new URL(response.url()).pathname.endsWith('/instytucja.sqlite') && response.ok()) seedDownloads++;
   });
+  async function login(name,password='BudzetDemo1') {
+    await page.getByLabel('Login',{exact:true}).fill(name);
+    await page.getByLabel('Hasło',{exact:true}).fill(password);
+    await page.getByRole('button',{name:'Zaloguj się',exact:true}).click();
+  }
+  async function switchAccount(name) {
+    await page.getByRole('button',{name:'Wyloguj'}).click();
+    await login(name);
+  }
   await page.goto(url);
+  await page.getByRole('heading',{name:'Zaloguj się'}).waitFor();
+  assert.equal(await page.getByLabel('Cel zakupu').count(),0);
+  await login('admin@demo','niepoprawne');
+  await page.getByText('Sprawdź login i hasło.').waitFor();
+  await login('pracownik@demo');
   await page.getByLabel('Cel zakupu').fill('Materiały organizacyjne');
   await page.getByLabel('Kwota (zł)').fill('150');
   await page.getByRole('button', { name:'Wyślij zgłoszenie' }).click();
@@ -32,14 +46,14 @@ try {
   const metrics = page.locator('.club-metrics');
   assert.match(await metrics.locator('article').first().innerText(), /2\s?000,00/);
   assert.match(await metrics.locator('article').last().innerText(), /150,00/);
-  await page.getByLabel('Widok demonstracyjny').selectOption('treasurer');
+  await switchAccount('skarbnik@demo');
   await page.getByRole('button',{name:'Zatwierdź'}).click();
   await page.getByText('Zapisano decyzję.').waitFor();
-  await page.getByLabel('Widok demonstracyjny').selectOption('member');
+  await switchAccount('pracownik@demo');
   await page.getByText('Wydział Informatyki · Zatwierdzone').waitFor();
   assert.match(await metrics.locator('article').first().innerText(),/1\s?850,00/);
   assert.equal(seedDownloads,1);
-  await page.getByLabel('Widok demonstracyjny').selectOption('admin');
+  await switchAccount('admin@demo');
   await page.getByLabel('Wydział pracownika').selectOption('management');
   await page.getByRole('button',{name:'Utwórz zaproszenie'}).click();
   const invitation = page.getByRole('link',{name:'Otwórz zaproszenie'});
@@ -56,7 +70,7 @@ try {
   await page.getByRole('heading',{name:'Wydział Zarządzania'}).waitFor();
   await page.goto(invitationUrl);
   await page.getByText('Zaproszenie zostało wykorzystane lub nie istnieje w tej przeglądarce.').waitFor();
-  await page.getByRole('button',{name:'Wróć do demo'}).click();
+  await page.getByRole('button',{name:'Zamknij zaproszenie'}).click();
   assert.equal(seedDownloads,1);
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();

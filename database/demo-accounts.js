@@ -5,7 +5,26 @@ export const inviteSchema = `CREATE TABLE IF NOT EXISTS invitations (
   token TEXT PRIMARY KEY, department_id TEXT NOT NULL REFERENCES departments(id),
   used_by TEXT UNIQUE REFERENCES members(id)
 ) STRICT`;
-export const sessionKey = 'HomeBudget:demo-employee';
+const sessionKey = 'HomeBudget:demo-session';
+export const demoAccounts = [
+  {login:'pracownik@demo',label:'Pracownik',id:'local'},
+  {login:'skarbnik@demo',label:'Skarbnik',id:'local-treasurer'},
+  {login:'admin@demo',label:'Administrator',id:'local-admin'}
+];
+export function currentMember(db) {
+  const token = sessionStorage.getItem(sessionKey);
+  if (!token) return null;
+  const row = db.exec('SELECT member_id FROM demo_sessions WHERE token=? AND expires>?',[token,Date.now()]);
+  return row[0]?.values[0][0] ?? null;
+}
+export async function leaveDemo() {
+  const token = sessionStorage.getItem(sessionKey);
+  await useClubDb(db=>{
+    db.run('DELETE FROM demo_sessions WHERE token=?',[token]);
+    return {changed:true};
+  });
+  sessionStorage.removeItem(sessionKey);
+}
 
 export function useClubDb(operation) {
   return withDeviceFile('club.sqlite', (db, fresh) => {
@@ -19,8 +38,15 @@ export function useClubDb(operation) {
     }
     const migrate = !has('invitations');
     if (migrate) db.run(inviteSchema);
+    const installLogin = !has('demo_sessions');
+    if (installLogin) {
+      db.run('CREATE TABLE demo_sessions(token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
+      db.run("INSERT INTO members(id,login,role) VALUES('local-admin','admin@demo','admin')");
+      const hash = 'HomeBudget-public-demo:bdcbe112b974cf829284ade5d3c54f0598b5ff960b46311e18f8f0fd979b9e04';
+      db.run("UPDATE members SET password_hash=? WHERE id IN ('local','local-admin','local-treasurer')",[hash]);
+    }
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || result.changed };
   }, './instytucja.sqlite');
 }
 
@@ -36,6 +62,9 @@ export function inviteDepartment(token) {
 
 export function issueInvite(departmentId) {
   return useClubDb(db=>{
+    const actor = currentMember(db);
+    if (!actor || !db.exec("SELECT id FROM members WHERE id=? AND role='admin'",[actor]).length)
+      throw new Error('Zaloguj się jako administrator.');
     const token = crypto.randomUUID();
     db.run('INSERT INTO invitations(token,department_id) VALUES(?,?)',[token,departmentId]);
     const link = new URL(location.pathname, location.origin);
@@ -53,7 +82,8 @@ async function hashPassword(password,salt) {
 
 export async function enterDemo(login,password,token) {
   login = login.trim();
-  if (!/^[\p{L}\p{N}_.-]{3,48}$/u.test(login) || password.length < 8 || password.length > 128)
+  const sample = !token && demoAccounts.find(account=>account.login===login.toLowerCase());
+  if ((!sample && !/^[\p{L}\p{N}_.-]{3,48}$/u.test(login)) || password.length < 8 || password.length > 128)
     throw new Error('Login musi mieć 3–48 znaków, a hasło 8–128 znaków.');
   let id;
   if (token) {
@@ -69,10 +99,16 @@ export async function enterDemo(login,password,token) {
       return {value:member,changed:true};
     });
   } else {
-    const record = await useClubDb(db=>({value:db.exec('SELECT id,password_hash FROM members WHERE login=? AND password_hash IS NOT NULL',[login])[0]?.values[0]}));
+    const record = await useClubDb(db=>({value:db.exec(sample ? 'SELECT id,password_hash FROM members WHERE id=?' : 'SELECT id,password_hash FROM members WHERE login=? AND password_hash IS NOT NULL',[sample ? sample.id : login])[0]?.values[0]}));
     const [salt,expected] = (record?.[1] || ':').split(':');
     if (await hashPassword(password,salt) !== expected || !record) throw new Error('Sprawdź login i hasło.');
     id = record[0];
   }
-  sessionStorage.setItem(sessionKey,id);
+  const session = crypto.randomUUID();
+  await useClubDb(db=>{
+    db.run('DELETE FROM demo_sessions WHERE expires<=? OR token=?',[Date.now(),sessionStorage.getItem(sessionKey) || '']);
+    db.run('INSERT INTO demo_sessions VALUES(?,?,?)',[session,id,Date.now()+8*60*60*1000]);
+    return {changed:true};
+  });
+  sessionStorage.setItem(sessionKey,session);
 }

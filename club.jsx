@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitations, DemoEntry } from './demo-entry.jsx';
-import { sessionKey } from './database/demo-accounts.js';
+import { leaveDemo } from './database/demo-accounts.js';
 import { localClub } from './database/local-club.js';
 
 const local = typeof DEVICE_BUDGET !== 'undefined' && DEVICE_BUDGET;
@@ -123,31 +123,26 @@ function Club() {
   }
   const [data,setData] = useState(undefined);
   const [error,setError] = useState('');
-  const [busy,setBusy] = useState(false);
   useEffect(()=>{ (local ? localClub() : api()).then(setData).catch(()=>setError('Nie udało się wczytać budżetu. Odśwież stronę.')); },[]);
   async function save(input) { setData(await (local ? localClub(input) : api('/requests',input))); }
   async function decide(id,input) {
-    setData(await (local ? localClub({...input,decision:id},'treasurer') : api('/requests/'+id+'/decision',input)));
+    setData(await (local ? localClub({...input,decision:id}) : api('/requests/'+id+'/decision',input)));
   }
-  async function switchRole(role) {
-    setBusy(true);
-    try { setData(await localClub(null,role)); } catch { setError('Nie udało się wczytać widoku.'); }
-    finally { setBusy(false); }
+  async function logout() {
+    try {
+      if (local) await leaveDemo(); else await api('/logout',{});
+      setData(null);
+      setError('');
+    } catch { setError('Nie udało się wylogować.'); }
   }
-  return <><header><strong>Budżet wydziałów</strong><span>{local ? 'Demo · zapis na urządzeniu' : data?.login || 'Panel instytucji'}</span>
-    {local && data && !entry && <button className="secondary" onClick={()=>{
-      if (sessionStorage.getItem(sessionKey)) sessionStorage.removeItem(sessionKey);
-      setEntry('login');
-    }}>{sessionStorage.getItem(sessionKey) ? 'Wyloguj' : 'Logowanie pracownika'}</button>}
-    {!local && data && <button className="secondary" onClick={async()=>{try {await api('/logout',{});setData(null);} catch {setError('Nie udało się wylogować.');}}}>Wyloguj</button>}</header>
-    <main><h1>{entry ? 'Konto pracownika' : data?.role === 'admin' ? 'Administracja' : data?.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
-    {local && data && !entry && <label className="picker">Widok demonstracyjny<select value={data.role} disabled={busy} onChange={e=>switchRole(e.target.value)}>
-      <option value="member">{data.role === 'member' ? data.login : 'Panel pracownika'} · pracownik</option><option value="treasurer">Skarbnik instytucji</option><option value="admin">Administrator · zaproszenia</option></select></label>}
+  return <><header><strong>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
+    {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
+    <main><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
     {error && <p role="alert">{error}</p>}
-    {entry ? <DemoEntry token={entry === 'login' ? null : entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' && local ? <Invitations departments={data.departments}/> : data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
+    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' && local ? <Invitations departments={data.departments}/> : data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
-      data === null ? <Account signIn={setData}/> : !error && <p role="status">Wczytywanie budżetu…</p>}
-    {data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
-    <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer></main></>;
+      data === null ? (local ? <DemoEntry signedIn={closeEntry}/> : <Account signIn={setData}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
+    {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
+    {data && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
 }
 createRoot(document.getElementById('root')).render(<Club/>);
