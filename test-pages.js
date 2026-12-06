@@ -19,6 +19,19 @@ try {
   const page = await context.newPage();
   const url = process.env.PAGES_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/HomeBudget/';
   await page.goto(url);
+  await page.getByLabel('Cel zakupu').fill('Materiały organizacyjne');
+  await page.getByLabel('Kwota (zł)').fill('150');
+  await page.getByRole('button', { name:'Wyślij zgłoszenie' }).click();
+  await page.getByText('Zgłoszenie zapisane. Oczekuje na decyzję skarbnika.').waitFor();
+  await page.reload();
+  await page.getByText('Materiały organizacyjne').waitFor();
+  const metrics = page.locator('.club-metrics');
+  assert.match(await metrics.locator('article').first().innerText(), /1\s?000,00/);
+  assert.match(await metrics.locator('article').last().innerText(), /150,00/);
+  await page.getByLabel('Wydarzenie').selectOption('conference');
+  await page.getByText('Nie masz jeszcze zgłoszeń dla tego wydarzenia.').waitFor();
+  const personalUrl = new URL('osobisty.html', url).href;
+  await page.getByRole('link',{ name:/budżet osobisty/ }).click();
   await page.getByText('Wpis sprzed migracji').waitFor();
   await page.getByLabel('Kwota (zł)').fill('12.34');
   await page.getByLabel('Opis', { exact: true }).fill('Bilet testowy');
@@ -27,7 +40,7 @@ try {
   await page.getByText('Zapisano transakcję na tym urządzeniu.').waitFor();
   await page.close();
   const reopened = await context.newPage();
-  await reopened.goto(url);
+  await reopened.goto(personalUrl);
   await reopened.getByText('Bilet testowy').waitFor();
   assert.match(await reopened.locator('article').first().innerText(), /-13,34/);
   const signature = await reopened.evaluate(() => new Promise((resolve, reject) => {
@@ -44,7 +57,7 @@ try {
   }));
   assert.equal(signature, 'SQLite format 3');
   const fresh = await browser.newPage();
-  await fresh.goto(url);
+  await fresh.goto(personalUrl);
   await fresh.getByText('Brak transakcji dla wybranego miesiąca i rodzaju.').waitFor();
   console.log('Potwierdzono zapis, saldo, ponowne otwarcie i odrębne dane w nowym profilu.');
 } finally {

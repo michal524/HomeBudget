@@ -1,11 +1,13 @@
 import express from 'express';
+import { clubRouter } from './club-api.js';
 import { pool, demoEmail } from './database/connection.js';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx'], bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"' } });
+const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx','club.jsx'], outdir:'dist', bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"' } });
 const app = express();
+app.use('/api/club', clubRouter());
 app.get('/api/demo', async (_req, res) => {
   try {
     const [rows] = await pool.execute(`
@@ -24,7 +26,10 @@ app.get('/api/demo', async (_req, res) => {
     res.status(503).json({ error: 'Baza danych jest chwilowo niedostępna.' });
   }
 });
-app.get('/dashboard.js', (_req, res) => res.type('js').send(bundle.outputFiles[0].text));
+for (const file of bundle.outputFiles) {
+  const name = file.path.split(/[\\/]/).pop();
+  app.get('/' + name, (_req, res) => res.type('js').send(file.text));
+}
 app.use(express.static(root + 'public'));
 app.listen(Number(process.env.PORT || 3000), '127.0.0.1', function () {
   console.log('HomeBudget: http://127.0.0.1:' + this.address().port);

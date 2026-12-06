@@ -1,19 +1,20 @@
-# HomeBudget
+# Budżet koła naukowego
 
-**[Otwórz HomeBudget w przeglądarce](https://michal524.github.io/HomeBudget/)**
+**[Otwórz budżet organizacji](https://michal524.github.io/HomeBudget/)**
 
-Wersja na GitHub Pages umożliwia dodawanie przychodów i wydatków, filtrowanie transakcji i sprawdzanie miesięcznego salda. Przy pierwszym otwarciu budżet jest pusty. Transakcje trafiają do tabeli SQLite. Silnik sql.js wykonuje zapytania w przeglądarce, a IndexedDB przechowuje plik bazy na urządzeniu. Przy pierwszym otwarciu nowej wersji aplikacja importuje wcześniejsze wpisy z localStorage. Aby wrócić do nich później, otwórz ten sam link na tym samym urządzeniu i w tym samym profilu. Wyczyszczenie danych witryny usuwa zapisany budżet.
+Członek koła wybiera wydarzenie, podaje cel i kwotę zakupu, a następnie wysyła zgłoszenie. Panel pokazuje budżet wydarzenia, wydatki zatwierdzone, dostępną kwotę i sumę oczekujących zgłoszeń. Zgłoszenie na 150 zł przy budżecie 1 000 zł pozostawia dostępne 1 000 zł do chwili zatwierdzenia.
 
-## Wersja demonstracyjna z MySQL w Codespaces
+## Pokaz w przeglądarce
 
+GitHub Pages uruchamia lokalne demo członka koła z dwoma przykładowymi wydarzeniami. Baza SQLite jest zapisywana w tym profilu przeglądarki. [Poprzedni budżet osobisty](https://michal524.github.io/HomeBudget/osobisty.html) korzysta z osobnego pliku i zachowuje dotychczasowe transakcje.
 
-1. Zaloguj się do GitHuba i [otwórz HomeBudget w Codespaces](https://codespaces.new/michal524/HomeBudget). Wybierz gałąź `main` i kliknij **Create codespace**.
-2. Poczekaj na zakończenie konfiguracji. Środowisko uruchamia MySQL i aplikację, zakłada tabele i wprowadza dane przykładowe.
-3. W zakładce **Ports** przy porcie **3000 – HomeBudget** kliknij ikonę **Open in Browser**. Powinno pojawić się pięć transakcji z saldem 4 203,60 zł.
+## Wspólny budżet i konta
 
-Każda osoba uruchamia własną kopię demonstracyjną. Po pokazie wybierz **Stop codespace**. Wznowienie tego samego środowiska zachowuje dane, a usunięcie środowiska usuwa jego bazę. Uruchomienie wymaga dostępu do repozytorium i dostępnego limitu GitHub Codespaces.
+Uruchom aplikację poleceniami `npm ci` i `npm start` (Node.js 24+), albo [utwórz Codespace](https://codespaces.new/michal524/HomeBudget) i otwórz port 3000. Wybierz **Załóż konto**, aby utworzyć konto członka. Użytkownicy tej samej instancji widzą wspólne sumy dla wydarzeń oraz listę własnych zgłoszeń. Dane organizacji zapisują się w pliku `.club-data/budget.sqlite` na serwerze. Każdy nowy Codespace to osobna instancja.
 
-## Uruchomienie lokalne
+Panel decyzji skarbnika oraz zarządzanie kontami przez administratora są planowanymi kolejnymi etapami. Test kont i dostępu uruchamia polecenie `node test-club.js`.
+
+## Archiwalna wersja osobista z MySQL
 
 Projekt działa z Node.js 24 lub nowszym i MySQL 8.4. Na już skonfigurowanym komputerze uruchom MySQL, wykonaj `npm ci` po pobraniu nowych zależności, a następnie `npm start`. Otwórz http://127.0.0.1:3000. Polecenia npm wykonuj w folderze projektu.
 
@@ -38,12 +39,3 @@ Na komputerze z instancją przygotowaną dla HomeBudget baza korzysta z portu 33
 ```powershell
 & "$env:LOCALAPPDATA/HomeBudget/MySQL/mysql-8.4.13-winx64/bin/mysqld.exe" "--defaults-file=$env:LOCALAPPDATA/HomeBudget/MySQL/homebudget.ini" --console
 ```
-
-## Kolejne zadania zespołu
-
-- Dodać rejestrację, logowanie i uprawnienia administratora.
-- Podłączyć formularze zarządzania transakcjami i kategoriami.
-- Dodać miesięczne limity i powiadomienia o ich przekroczeniu.
-- Przygotować wykresy oraz zestawienia miesięczne i roczne.
-
-Dane wyświetlane w tej wersji są fikcyjne. Kwoty w API są zapisane w groszach.

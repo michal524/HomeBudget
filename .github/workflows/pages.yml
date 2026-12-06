@@ -17,6 +17,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: node test-club.js
       - run: npm run build:pages
       - run: node test-pages.js
       - uses: actions/upload-pages-artifact@v3

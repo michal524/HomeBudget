@@ -1,17 +1,6 @@
-import initSqlJs from 'sql.js';
-
+import { withDeviceFile } from './device-file.js';
 const legacyPrefix = 'HomeBudget:transactions:v1:';
 const insert = 'INSERT INTO transactions (id, date, title, category, cents) VALUES (?, ?, ?, ?, ?)';
-let engine;
-
-function openStorage() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('HomeBudget-SQLite', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('files');
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
 
 function insertRow(db, row) {
   db.run(insert, [row.id, row.date, row.title, row.category, row.cents]);
@@ -27,40 +16,13 @@ function initialize(db) {
   }
 }
 
-// Keep the read, SQL update and file replacement in one IndexedDB transaction
-// so concurrent tabs cannot overwrite one another's changes.
-export async function deviceRows(newRow) {
-  engine ??= initSqlJs({ locateFile: file => new URL(file, document.baseURI).href });
-  const SQL = await engine;
-  const storage = await openStorage();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = storage.transaction('files', 'readwrite');
-      const files = tx.objectStore('files');
-      const request = files.get('budget.sqlite');
-      let rows;
-      let failure;
-      request.onsuccess = () => {
-        let db;
-        try {
-          db = new SQL.Database(request.result);
-          if (!request.result) initialize(db);
-          if (newRow) insertRow(db, newRow);
-          rows = [];
-          db.each('SELECT id, date, title, category, cents FROM transactions ORDER BY date DESC, id DESC',
-            row => rows.push(row));
-          if (!request.result || newRow) files.put(db.export(), 'budget.sqlite');
-        } catch (error) {
-          failure = error;
-          tx.abort();
-        } finally {
-          db?.close();
-        }
-      };
-      tx.oncomplete = () => resolve(rows);
-      tx.onabort = () => reject(failure || tx.error);
-    });
-  } finally {
-    storage.close();
-  }
+export function deviceRows(newRow) {
+  return withDeviceFile('budget.sqlite', (db, fresh) => {
+    if (fresh) initialize(db);
+    if (newRow) insertRow(db, newRow);
+    const rows = [];
+    db.each('SELECT id, date, title, category, cents FROM transactions ORDER BY date DESC, id DESC',
+      row => rows.push(row));
+    return { value: rows, changed: fresh || Boolean(newRow) };
+  });
 }
