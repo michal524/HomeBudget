@@ -330,3 +330,44 @@ footer {color:var(--sub)}
   .workspace section[id] {scroll-margin-top:10px}
 }
 @media(prefers-reduced-motion:reduce) {button {transition:none}}
+
+/* Organization home and human-readable audit timeline. */
+.today-panel {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;border:1px solid var(--line);border-radius:16px;background:#fff;padding:22px;margin-bottom:20px;box-shadow:var(--shadow);min-width:0}
+.today-summary {background:linear-gradient(145deg,#124b3e,#17624f);color:#fff;border-radius:12px;padding:24px;min-width:0;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+.today-summary .page-eyebrow,.today-summary small {color:#d8eee4}
+.today-summary h2 {font-size:clamp(1.2rem,2.4vw,1.65rem);margin:7px 0}
+.today-date {margin:0;color:#e3f2eb;text-transform:capitalize;font-size:.95rem}
+.today-clock {display:block;font-variant-numeric:tabular-nums;font-weight:730;font-size:clamp(2rem,4.6vw,3.8rem);letter-spacing:-.055em;line-height:1.2;margin:7px 0 16px}
+.nameday {border-top:1px solid #ffffff3b;padding-top:12px;margin-bottom:16px}
+.today-label {display:block;font-size:.73rem;text-transform:uppercase;letter-spacing:.06em;color:#d8eee4;font-weight:650;margin-bottom:5px}
+.nameday details {font-size:.82rem;margin-top:8px}.nameday details p {margin:5px 0}
+.calendar {min-width:0;padding:4px 2px}
+.calendar-head,.calendar-month {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.calendar-head h3 {margin:0;font-size:1.1rem}
+.calendar-head button {min-height:34px;padding:4px 12px}
+.calendar-month {margin:12px 0;text-transform:capitalize}
+.calendar-month button {padding:0 10px;min-height:34px;font-size:1.35rem}
+.calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.weekday {font-size:.72rem;color:var(--sub);text-align:center;padding:5px 0;font-weight:650}
+.calendar-day {padding:0;min-height:34px;background:#f2f6f6;color:var(--ink);font-weight:550;border-radius:7px}
+.calendar-day:hover {background:#dcece5;color:#124b3e}
+.calendar-day.current {background:#17624f;color:white;font-weight:750}
+.calendar-day.chosen {outline:2px solid #17624f;outline-offset:1px}
+.calendar>small {margin-top:9px;font-size:.76rem}
+.calendar-selection {background:#f1f5f6;padding:10px;border-radius:8px;margin:9px 0;font-size:.82rem}
+.calendar-selection p {margin:4px 0;overflow-wrap:anywhere}
+.audit-heading,.audit-event {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.audit-heading h2 {margin-bottom:5px}.audit-heading p {margin:0;font-size:.85rem;color:var(--sub)}
+.audit-count {border-radius:20px;background:#e8f4ef;color:#175a47;font-size:.78rem;padding:4px 10px;font-weight:650}
+.admin-audit .audit-list>li {display:flex;align-items:flex-start;justify-content:flex-start;gap:12px;padding:17px 0;border-color:var(--line)}
+.audit-icon {flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#e8f4ef;color:#17624f}
+.audit-body {flex:1;min-width:0}.audit-event strong {font-size:1rem}
+.audit-event time {font-size:.76rem;color:var(--sub)}
+.audit-actor {margin:5px 0 9px!important;font-size:.82rem;color:var(--sub)}
+.audit-actor b {font-weight:600;color:#354b57}.audit-actor span {color:#17624f}
+.audit-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:7px;margin:0}
+.audit-facts>div {background:#f3f6f7;border-radius:8px;padding:8px 10px;min-width:0}
+.audit-facts dt {color:var(--sub);font-size:.72rem;font-weight:550}
+.audit-facts dd {margin:2px 0 0;color:var(--ink);font-size:.85rem;font-weight:650;overflow-wrap:anywhere}
+@media(max-width:700px){.today-panel {grid-template-columns:1fr;padding:14px;gap:15px}.today-summary {padding:18px}.today-clock {font-size:2.7rem}.audit-facts {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:350px){.audit-facts {grid-template-columns:1fr}.calendar-grid {gap:2px}}

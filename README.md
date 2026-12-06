@@ -93,3 +93,6 @@ Na komputerze z instancją przygotowaną dla HomeBudget baza korzysta z portu 33
 ```powershell
 & "$env:LOCALAPPDATA/HomeBudget/MySQL/mysql-8.4.13-winx64/bin/mysqld.exe" "--defaults-file=$env:LOCALAPPDATA/HomeBudget/MySQL/homebudget.ini" --console
 ```
+
+## Strona główna organizacji
+HomeBudget używa neutralnego słownictwa organizacji i działów; istniejące identyfikatory i nazwy w bazie pozostają bez zmian, a prefiks Wydział jest prezentowany jako Dział. Kalendarz, zegar urządzenia i imieniny działają bez połączenia z internetem. Dane imienin: filiptammergard/namedays, licencja MIT w ui/NAMEDAYS-LICENSE.txt. Dziennik prezentuje znane pola operacji po polsku, z wyszukiwaniem i filtrem; surowy JSON pozostaje w bazie i nie jest wyświetlany. Kalendarz służy do przeglądania dat i imienin, nie zapisuje wydarzeń.
