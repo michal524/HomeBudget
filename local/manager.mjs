@@ -51,7 +51,7 @@ export function snapshotDb(source,destination){
 }
 export function controller(root,{remote=upstream,port=3000,openBrowser=true}={}){
   const home=resolve(root),data=join(home,'Dane'),backups=join(home,'Backup'),releases=join(home,'Wersje');
-  const dbPath=join(data,'budget.sqlite'),stateFile=join(home,'state.json'),journalFile=join(home,'pending.json'),lock=join(home,'.operation-lock');
+  const dbPath=join(data,'budget.sqlite'),stateFile=join(home,'state.json'),journalFile=join(home,'pending.json'),lock=join(home,'.operation-lock'),runningFile=join(home,'server.running');
   const url='http://127.0.0.1:'+port;
   const readState=()=>{
     ensure(existsSync(stateFile),'Najpierw uruchom Instaluj.bat.');
@@ -61,7 +61,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
   };
   const pathFor=id=>{ensure(idPattern.test(id),'Nieprawidłowy identyfikator wersji.');return join(releases,id);};
   const backupPath=name=>{ensure(backupPattern.test(name),'Nieprawidłowy identyfikator kopii.');return join(backups,name);};
-  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active});
+  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active,HOMEBUDGET_RUNNING_FILE:runningFile});
   async function control(s,action='status'){
     try{
       const response=await fetch(url+'/api/local-control/'+action,{method:action==='stop'?'POST':'GET',headers:{'X-HomeBudget-Control':s.token},signal:AbortSignal.timeout(1500)});
@@ -82,12 +82,23 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
     for(let i=0;i<seconds*4;i++){if(await test())return true;await sleep(250);}
     return false;
   }
+  function serverExited(){
+    if(!existsSync(runningFile))return true;
+    const pid=Number(readFileSync(runningFile,'utf8'));
+    ensure(Number.isSafeInteger(pid)&&pid>0,'Nieprawidłowa blokada serwera.');
+    try{process.kill(pid,0);return false;}catch(error){
+      if(error.code!=='ESRCH')return false;
+      rmSync(runningFile,{force:true});return true;
+    }
+  }
   async function stop(s){
     const status=await control(s);
-    if(status.code===0&&await portFree())return false;
+    if(status.code===0&&await portFree()){
+      ensure(await waitFor(serverExited),'Serwer jeszcze nie zakończył pracy.');return false;
+    }
     ensure(status.body?.ready,'Port jest używany przez inny proces; niczego nie zatrzymano.');
     ensure((await control(s,'stop')).code===204,'Nie udało się bezpiecznie zatrzymać serwera.');
-    ensure(await waitFor(portFree),'Serwer nie zakończył pracy. Nie wykonano zmian w bazie.');
+    ensure(await waitFor(async()=>await portFree()&&serverExited()),'Serwer nie zakończył pracy. Nie wykonano zmian w bazie.');
     return true;
   }
   function browser(){
@@ -103,6 +114,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       ensure(status.body.version===s.active,'Uruchomiona jest inna wersja. Zatrzymaj ją najpierw.');
       if(show)browser();return;
     }
+    ensure(serverExited(),'Inny lokalny proces serwera jeszcze pracuje.');
     ensure(await portFree(),'Port '+port+' jest zajęty. Zamknij kolidującą aplikację.');
     const directory=pathFor(s.active);
     ensure(existsSync(join(directory,'server.js')),'Brak plików aktywnej wersji.');
@@ -116,7 +128,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       const response=await control(s);
       return response.body?.ready&&response.body.version===s.active;
     });
-    if(!ready||exited){if(!exited)child.kill();throw new Error('Serwer nie wystartował. Sprawdź server.log. '+(launchError?.message||''));}
+    if(!ready||exited){if(!exited){child.kill();await waitFor(()=>exited&&serverExited());}throw new Error('Serwer nie wystartował. Sprawdź server.log. '+(launchError?.message||''));}
     child.unref();
     if(show)browser();
   }
@@ -176,8 +188,10 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
     try{
       await start(next);
       // Startup verifies that the new code can open and migrate the shared database.
+      await stop(next);
       checkDb(dbPath);
       atomicJson(stateFile,next);
+      await start(next);
       rmSync(journalFile);
       console.log('Aktualizacja zakończona: '+release.slice(0,12));
       browser();

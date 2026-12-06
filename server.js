@@ -1,5 +1,6 @@
 import express from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { writeFileSync, rmSync } from 'node:fs';
 import { clubRouter } from './club-api.js';
 import { pool, demoEmail } from './database/connection.js';
 import { build } from 'esbuild';
@@ -8,6 +9,12 @@ import { fileURLToPath } from 'node:url';
 const localToken=process.env.HOMEBUDGET_LOCAL_TOKEN;
 const installed=Boolean(localToken);
 if(installed&&!/^[a-f0-9]{64}$/.test(localToken)) throw new Error('Nieprawidłowy klucz lokalnego serwera.');
+const marker=process.env.HOMEBUDGET_RUNNING_FILE;
+if(installed){
+  if(!marker) throw new Error('Brak pliku blokady lokalnego serwera.');
+  writeFileSync(marker,String(process.pid),{flag:'wx',mode:0o600});
+  process.on('exit',()=>{try{rmSync(marker,{force:true});}catch{}});
+}
 const root = fileURLToPath(new URL('.', import.meta.url));
 const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx','club.jsx'], outdir:'dist', bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"', LOCAL_INSTALLATION: JSON.stringify(installed) } });
 const app = express();
