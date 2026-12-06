@@ -131,7 +131,7 @@ try {
   await report.getByText('Brak decyzji dla wybranych filtrów.').waitFor();
   await report.getByLabel('Wydział w historii').selectOption('it');
   await report.getByText('Materiały organizacyjne').waitFor();
-  const itRow = page.getByRole('row').filter({hasText:'Wydział Informatyki'});
+  const itRow = page.getByRole('region',{name:'Zestawienie budżetów wydziałów'}).getByRole('row').filter({hasText:'Wydział Informatyki'});
   assert.match(await itRow.locator('td').last().innerText(),/1\s?850,00/);
   await switchAccount('admin@demo');
   const profileRow = page.locator('.people li').filter({hasText:'test-pracownik'});
