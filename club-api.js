@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { schema, departmentSchema, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
+import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
 
 const derive = promisify(scrypt);
 export function clubRouter() {
@@ -32,7 +32,7 @@ export function clubRouter() {
       legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
     if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
     if (role === 'admin') {
-      result.departments = db.prepare('SELECT id,name FROM departments ORDER BY name').all();
+      result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login').all();
     }
     return result;
@@ -82,6 +82,17 @@ export function clubRouter() {
     db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
     res.status(201).json(snapshot(req.member));
   });
+  function saveDepartment(req,res) {
+    if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    let change;
+    try { change = departmentChange(req.body,req.params.id); }
+    catch (error) { return res.status(400).json({error:error.message}); }
+    if (!db.prepare(change.sql).run(...change.params).changes)
+      return res.status(409).json({error:change.conflict});
+    res.status(req.params.id ? 200 : 201).json(snapshot(req.member));
+  }
+  app.post('/departments',saveDepartment);
+  app.post('/departments/:id',saveDepartment);
   app.post('/users/:id', (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const { role,departmentId } = req.body ?? {};

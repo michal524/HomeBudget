@@ -38,6 +38,14 @@ try {
     const response = await request('/users/'+id,{role,departmentId},admin);
     assert.equal(response.status,200);
   }
+  const unit = {name:'Wydział Fizyki',budgetCents:125075};
+  assert.equal((await request('/departments',unit,a)).status,403);
+  const added = await request('/departments',unit,admin);
+  assert.equal(added.status,201);
+  const newUnit = (await added.json()).departments.find(row=>row.name===unit.name);
+  assert.equal(newUnit.budget_cents,125075);
+  assert.equal((await request('/departments',unit,admin)).status,409);
+  assert.equal((await request('/departments/'+encodeURIComponent(newUnit.id),{budgetCents:-1},admin)).status,400);
   const item = {purpose:'Papier',cents:35000,departmentId:'management',status:'approved'};
   assert.equal((await request('/requests',item,a)).status,403);
   await assign('member1','member','it');
@@ -66,6 +74,11 @@ try {
   assert.equal(after.requests[0].reason,'Brak faktury');
   assert.equal(after.department.pending,0);
   assert.equal(after.department.budget_cents-after.department.spent,165000);
+  assert.equal((await request('/departments/it',{budgetCents:34999},admin)).status,409);
+  await assign('member2','member',newUnit.id);
+  const raised = await request('/departments/'+encodeURIComponent(newUnit.id),{budgetCents:250050},admin);
+  assert.equal(raised.status,200);
+  assert.equal((await (await request('',undefined,b)).json()).department.budget_cents,250050);
   const over = await (await request('/requests',{purpose:'Sprzęt',cents:170000},a)).json();
   assert.equal((await request('/requests/'+over.requests[0].id+'/decision',{status:'approved'},treasury)).status,409);
   assert.equal((await request('/users/'+users[1].id,{role:'treasurer',departmentId:'it'},b)).status,403);

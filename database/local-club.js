@@ -1,5 +1,5 @@
 import { useClubDb, currentMember, demoAccounts } from './demo-accounts.js';
-import { departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
+import { departmentChange, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
 
 export function localClub(input) {
   return useClubDb(db => {
@@ -8,7 +8,12 @@ export function localClub(input) {
     const profile = db.exec('SELECT m.login,a.department_id,m.role FROM members m LEFT JOIN assignments a ON a.member_id=m.id WHERE m.id=?',[id])[0]?.values[0];
     if (!profile) throw new Error('Nie znaleziono konta w tej przeglądarce.');
     const [login, departmentId, role] = profile;
-    if (input?.assignment) {
+    if (input?.department) {
+      if (role !== 'admin') throw new Error('Zaloguj się jako administrator.');
+      const change = departmentChange(input.department,input.department.id);
+      db.run(change.sql,change.params);
+      if (!db.getRowsModified()) throw new Error(change.conflict);
+    } else if (input?.assignment) {
       const edit = input.assignment;
       if (role !== 'admin') throw new Error('Zaloguj się jako administrator.');
       if ((edit.id === id && edit.role !== 'admin') || !['member','treasurer','admin'].includes(edit.role) ||
@@ -34,7 +39,7 @@ export function localClub(input) {
     }
     return { value: {login,role,id,
       department:rows(departmentQuery,[departmentId])[0],requests:rows(employeeExpenses,[id]),
-      departments:role === 'admin' ? rows('SELECT id,name FROM departments ORDER BY name') : [],
+      departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login')
         .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login})) : [],
       queue:role === 'treasurer' ? rows(pendingQueue) : [],

@@ -130,6 +130,38 @@ function Users({ data, update }) {
       </form>}</li>)}</ul>
     {!visible.length && <p>Brak kont pasujących do wyszukiwania.</p>}<p role="status">{message}</p></section>;
 }
+function Departments({ data, save }) {
+  const [editing,setEditing] = useState(null);
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  async function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const input = {budgetCents:Math.round(form.elements.budget.valueAsNumber*100)};
+    if (editing === 'new') input.name = values.get('name');
+    else input.id = editing;
+    setBusy(true);
+    try {
+      await save(input);
+      setMessage(editing === 'new' ? 'Dodano wydział.' : 'Zapisano budżet wydziału.');
+      setEditing(null);
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+  const selected = data.departments.find(d=>d.id===editing);
+  function open(id) { setEditing(id); setMessage(''); }
+  return <section className="directory departments"><div className="directory-head"><h2>Wydziały <span>{data.departments.length}</span></h2>
+    <button disabled={busy} onClick={()=>open('new')}>Dodaj wydział</button></div>
+    <ul>{data.departments.map(d=><li key={d.id}><div><strong>{d.name}</strong><small>Budżet: {money(d.budget_cents)}</small></div>
+      <button className="secondary" disabled={busy} aria-label={'Zmień budżet: '+d.name} onClick={()=>open(d.id)}>Zmień budżet</button></li>)}</ul>
+    {editing && <form className="department-edit" key={editing} onSubmit={submit}>
+      {editing === 'new' ? <label>Nazwa wydziału<input name="name" required maxLength="100" autoFocus/></label> : <strong>{selected?.name}</strong>}
+      <label>Budżet (zł)<input autoFocus={editing !== 'new'} type="number" step=".01" min="0" max="999999999.99" name="budget" defaultValue={selected ? (selected.budget_cents/100).toFixed(2) : ''} required/></label>
+      <button disabled={busy}>{editing === 'new' ? 'Utwórz wydział' : 'Zapisz budżet'}</button>
+      <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
+    </form>}<p role="status">{message}</p></section>;
+}
 function Club() {
   const [entry,setEntry] = useState(() => local ? new URLSearchParams(location.search).get('zaproszenie') : null);
   async function closeEntry() {
@@ -147,6 +179,10 @@ function Club() {
   async function decide(id,input) {
     setData(await (local ? localClub({...input,decision:id}) : api('/requests/'+id+'/decision',input)));
   }
+  async function saveDepartment(input) {
+    const path = input.id ? '/departments/'+encodeURIComponent(input.id) : '/departments';
+    setData(await (local ? localClub({department:input}) : api(path,input)));
+  }
   async function logout() {
     try {
       if (local) await leaveDemo(); else await api('/logout',{});
@@ -158,7 +194,7 @@ function Club() {
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
-    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))}/>{local && <Invitations departments={data.departments}/>}</div> :
+    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))}/>{local && <Invitations departments={data.departments}/>}<Departments data={data} save={saveDepartment}/></div> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
       data === null ? (local ? <DemoEntry signedIn={closeEntry}/> : <Account signIn={setData}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}

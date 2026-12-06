@@ -62,3 +62,23 @@ export function decisionParams(input, actor, id) {
   if (!['approved','rejected'].includes(status) || (status === 'rejected' && !reason) || reason.length > 255) return null;
   return [status,status === 'rejected' ? reason : null,actor,id,status];
 }
+export function departmentChange(input, id) {
+  const cents = input?.budgetCents;
+  if (!Number.isSafeInteger(cents) || cents < 0 || cents > 99999999999)
+    throw new Error('Podaj budżet od 0 do 999 999 999,99 zł.');
+  if (id !== undefined) return {
+    sql: `UPDATE departments SET budget_cents=? WHERE id=? AND ? >=
+      (SELECT COALESCE(SUM(cents),0) FROM expenses WHERE department_id=? AND status='approved')`,
+    params:[cents,id,cents,id],
+    conflict:'Nie znaleziono wydziału lub kwota jest niższa od zatwierdzonych wydatków.'
+  };
+  const name = typeof input.name === 'string' ? input.name.normalize('NFC').trim().replace(/\s+/gu,' ') : '';
+  if (!name || name.length > 100) throw new Error('Podaj nazwę wydziału (do 100 znaków).');
+  return {
+    sql: `INSERT INTO departments(id,name,budget_cents)
+      SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM departments WHERE name=? COLLATE NOCASE)
+      ON CONFLICT(id) DO NOTHING`,
+    params:['dept-'+name.toLocaleLowerCase('pl'),name,cents,name],
+    conflict:'Wydział o tej nazwie już istnieje.'
+  };
+}
