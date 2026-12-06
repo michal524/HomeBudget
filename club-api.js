@@ -1,6 +1,6 @@
 import { installFacultyDashboard, facultyDashboard } from './database/faculty-dashboard.js';
 import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
-import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections } from './database/corrections.js';
+import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections, departmentCorrections } from './database/corrections.js';
 import { categorySchema, catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './database/categories.js';
 import { periodSchema, activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod, periodSpec } from './database/periods.js';
 import { permissionSchema, permissionQuery, permissionValues, savePermissions, effectivePermissions } from './database/permissions.js';
@@ -82,7 +82,9 @@ export function clubRouter() {
     else if (permissions.budgets === 'department') result.budgets = db.prepare(departmentQuery).all(dept.department_id);
     if (permissions.history === 'all') result.history = db.prepare(decisionHistory).all();
     else if (permissions.history === 'department') result.history = db.prepare(departmentHistory).all(dept.department_id);
-    result.corrections = role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
+    if(role==='manager') result.requests=[];
+    if(role==='manager') result.legacy=[];
+    result.corrections = role==='manager' ? (dept?db.prepare(departmentCorrections).all(dept.department_id):[]) : role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare(directoryQuery).all();

@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import express from 'express';
 import { clubRouter } from './club-api.js';
+import { installFacultyDashboard } from './database/faculty-dashboard.js';
 
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// Test an actual old schema, with dependent foreign keys and nonzero budget.
+const migrationDb=new DatabaseSync(':memory:');
+try {
+  migrationDb.exec("PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,login TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT,role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','treasurer','admin'))) STRICT; CREATE TABLE departments(id TEXT PRIMARY KEY,name TEXT NOT NULL,budget_cents INTEGER NOT NULL) STRICT; CREATE TABLE assignments(member_id TEXT PRIMARY KEY REFERENCES members(id),department_id TEXT NOT NULL REFERENCES departments(id)) STRICT; INSERT INTO members VALUES('original','existing','hash','member'); INSERT INTO departments VALUES('it','Wydział Informatyki',123456); INSERT INTO assignments VALUES('original','it');");
+  const migrate=()=>installFacultyDashboard((sql,params)=>migrationDb.prepare(sql).get(...params),(sql,params)=>migrationDb.prepare(sql).run(...params),sql=>migrationDb.exec(sql));
+  assert.equal(migrate(),true);
+  assert.equal(migrationDb.prepare("SELECT budget_cents FROM departments WHERE id='it'").get().budget_cents,123456);
+  assert.equal(migrationDb.prepare("SELECT password_hash FROM members WHERE id='original'").get().password_hash,'hash');
+  assert.equal(migrationDb.prepare('SELECT department_id FROM assignments WHERE member_id=?').get('original').department_id,'it');
+  migrationDb.prepare("UPDATE members SET role='manager' WHERE id='original'").run();
+  assert.equal(migrate(),false);
+  assert.equal(migrationDb.prepare('SELECT COUNT(*) n FROM departments').get().n,6);
+  assert.equal(migrationDb.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+  assert.equal(migrationDb.prepare('PRAGMA foreign_key_check').all().length,0);
+}finally{migrationDb.close();}
 const directory = mkdtempSync(join(tmpdir(),'budget-test-'));
 process.env.CLUB_DB_PATH = join(directory,'test.sqlite');
 const app = express();
@@ -373,6 +389,9 @@ try {
   const moved=(await (await request('',undefined,b)).json());
   assert.ok(moved.dashboard.every(r=>r.department_id==='architecture'));
   assert.equal(moved.history.length,0);
+  assert.equal(moved.corrections.length,0);
+  assert.equal(moved.requests.length,0);
+  assert.equal(moved.legacy.length,0);
   let limited=false;
   for(let i=0;i<21;i++){
     const response=await request('/login',{login:'x',password:'x'});
