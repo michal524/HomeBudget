@@ -1,3 +1,4 @@
+import { periodSchema, activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod, periodSpec } from './database/periods.js';
 import { permissionSchema, permissionQuery, permissionValues, savePermissions, effectivePermissions } from './database/permissions.js';
 import { accountSchema, recordCreated, recordLogin, changeBlocked, auditInsert, auditQuery, issueReset, findReset, consumeReset, resetLifetime, validPassword } from './database/account-security.js';
 import { directoryQuery, profileSchema, profileValues, saveProfile } from './database/profiles.js';
@@ -14,6 +15,8 @@ export function clubRouter() {
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
   db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
+  db.exec('BEGIN IMMEDIATE');
+  try { db.exec(periodSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -61,6 +64,9 @@ export function clubRouter() {
     result.own = db.prepare('SELECT * FROM member_profiles WHERE member_id=?').get(member.id);
     const permissions = effectivePermissions(role,dept?.department_id,result.own,db.prepare(permissionQuery).get(member.id));
     result.permissions = permissions;
+    result.period = db.prepare(activePeriod).get();
+    if (role==='admin' || permissions.budgets==='all') result.archives = db.prepare(allArchives).all();
+    else if (dept && (role==='member' || permissions.budgets==='department')) result.archives = db.prepare(departmentArchives).all(dept.department_id);
     if (permissions.decide_expenses) result.queue = db.prepare(pendingQueue).all();
     if (permissions.budgets === 'all') result.budgets = db.prepare(allBudgets).all();
     else if (permissions.budgets === 'department') result.budgets = db.prepare(departmentQuery).all(dept.department_id);
@@ -141,7 +147,10 @@ export function clubRouter() {
     if (req.member.role !== 'member' || !assigned) return res.status(403).json({error:'Wymagane przypisanie pracownika do wydziału.'});
     if (db.prepare(permissionQuery).get(req.member.id)?.submit_expenses === 0) return res.status(403).json({error:'Nie masz uprawnienia do zgłaszania wydatków.'});
     if (!validRequest(input)) return res.status(400).json({error:'Sprawdź kwotę i cel zakupu.'});
-    db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
+    try { atomic(() => {
+      checkPeriod((sql,params)=>db.prepare(sql).get(...params),input.expectedPeriod);
+      db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
+    }); } catch (error) { return res.status(409).json({error:error.message}); }
     res.status(201).json(snapshot(req.member));
   });
   function saveDepartment(req,res) {
@@ -149,14 +158,27 @@ export function clubRouter() {
     let change;
     try { change = departmentChange(req.body,req.params.id); }
     catch (error) { return res.status(400).json({error:error.message}); }
-    const changed = atomic(() => {
+    let changed;
+    try { changed = atomic(() => {
+      checkPeriod((sql,params)=>db.prepare(sql).get(...params),req.body.expectedPeriod);
       const result = db.prepare(change.sql).run(...change.params).changes;
       if (result) audit(req.member.id,null,'department_change',{id:req.params.id ?? null,name:req.body.name ?? null,budgetCents:req.body.budgetCents});
       return result;
-    });
+    }); } catch(error) { return res.status(409).json({error:error.message}); }
     if (!changed) return res.status(409).json({error:change.conflict});
     res.status(req.params.id ? 200 : 201).json(snapshot(req.member));
   }
+  app.post('/periods', (req,res) => {
+    if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    try { periodSpec(req.body); } catch(error) { return res.status(400).json({error:error.message}); }
+    try {
+      atomic(() => {
+        const change=openPeriod((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),req.body);
+        audit(req.member.id,null,'period_opened',change);
+      });
+    } catch(error) { return res.status(409).json({error:error.message}); }
+    res.status(201).json(snapshot(req.member));
+  });
   app.post('/departments',saveDepartment);
   app.post('/departments/:id',saveDepartment);
   app.post('/users/:id/status', (req,res) => {
@@ -217,6 +239,8 @@ export function clubRouter() {
     if (db.prepare(permissionQuery).get(req.member.id)?.decide_expenses === 0) return res.status(403).json({error:'Nie masz uprawnienia do podejmowania decyzji.'});
     const params = decisionParams(req.body, req.member.id, req.params.id);
     if (!params) return res.status(400).json({error:'Odrzucenie wymaga podania powodu (do 255 znaków).'});
+    if (db.prepare('SELECT member_id FROM expenses WHERE id=?').get(req.params.id)?.member_id===req.member.id)
+      return res.status(403).json({error:'Nie możesz rozpatrzyć własnego zgłoszenia.'});
     if (!db.prepare(decideExpense).run(...params).changes)
       return res.status(409).json({error:'Zgłoszenie jest rozstrzygnięte, niedostępne lub brakuje środków.'});
     res.json(snapshot(req.member));

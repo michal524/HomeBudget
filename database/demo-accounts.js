@@ -1,3 +1,4 @@
+import { periodSchema } from './periods.js';
 import { permissionSchema } from './permissions.js';
 import { accountSchema, recordCreated, recordLogin, issueReset, findReset, consumeReset, auditInsert, resetLifetime, validPassword } from './account-security.js';
 import { profileSchema } from './profiles.js';
@@ -54,8 +55,10 @@ export function useClubDb(operation) {
     if (installSecurity) db.run(accountSchema);
     const installPermissions = !has('member_permissions');
     if (installPermissions) db.run(permissionSchema);
+    const installPeriods = !has('budget_periods');
+    if (installPeriods) db.run(periodSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || result.changed };
   }, './instytucja.sqlite');
 }
 

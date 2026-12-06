@@ -1,3 +1,4 @@
+import { inActivePeriod } from './periods.js';
 export const schema = `
   PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS members (
@@ -43,32 +44,34 @@ export const departmentSchema = `
 `;
 const departmentTotals = `SELECT d.*, COALESCE(SUM(CASE WHEN e.status='approved' THEN e.cents END),0) spent,
   COALESCE(SUM(CASE WHEN e.status='pending' THEN e.cents END),0) pending
-  FROM departments d LEFT JOIN expenses e ON e.department_id=d.id`;
+  FROM departments d LEFT JOIN expenses e ON e.department_id=d.id AND ${inActivePeriod('e')}`;
 export const departmentQuery = departmentTotals + ' WHERE d.id=? GROUP BY d.id';
 export const allBudgets = departmentTotals + ' GROUP BY d.id ORDER BY d.name,d.id';
 export const decisionHistory = `SELECT e.id,e.department_id,d.name department,e.purpose,e.cents,e.status,
-  e.reason,e.decided_at,employee.login employee,reviewer.login reviewer
+  e.reason,e.decided_at,employee.login employee,reviewer.login reviewer,p.id period_id,p.label period_label
   FROM expenses e JOIN departments d ON d.id=e.department_id
+  JOIN expense_periods ep ON ep.expense_id=e.id JOIN budget_periods p ON p.id=ep.period_id
   JOIN members employee ON employee.id=e.member_id LEFT JOIN members reviewer ON reviewer.id=e.decided_by
   WHERE e.status IN ('approved','rejected') ORDER BY e.decided_at DESC,e.rowid DESC`;
 export const departmentHistory = decisionHistory.replace("WHERE e.status IN", "WHERE e.department_id=? AND e.status IN");
-export const employeeExpenses = `SELECT e.*,d.name department FROM expenses e JOIN departments d ON d.id=e.department_id
+export const employeeExpenses = `SELECT e.*,d.name department,p.id period_id,p.label period_label FROM expenses e JOIN departments d ON d.id=e.department_id
+  JOIN expense_periods ep ON ep.expense_id=e.id JOIN budget_periods p ON p.id=ep.period_id
   WHERE member_id=? ORDER BY e.created_at DESC,e.rowid DESC`;
-export const pendingQueue = `SELECT e.id,e.purpose,e.cents,d.name department,m.login employee,
-  d.budget_cents - COALESCE((SELECT SUM(cents) FROM expenses WHERE department_id=d.id AND status='approved'),0) available
+export const pendingQueue = `SELECT e.id,e.member_id,e.purpose,e.cents,d.name department,m.login employee,
+  d.budget_cents - COALESCE((SELECT SUM(prior.cents) FROM expenses prior WHERE prior.department_id=d.id AND prior.status='approved' AND ${inActivePeriod('prior')}),0) available
   FROM expenses e JOIN departments d ON d.id=e.department_id JOIN members m ON m.id=e.member_id
-  WHERE e.status='pending' ORDER BY e.created_at,e.rowid`;
+  WHERE e.status='pending' AND ${inActivePeriod('e')} ORDER BY e.created_at,e.rowid`;
 export const addExpense = 'INSERT INTO expenses(id,department_id,member_id,purpose,cents) VALUES(?,?,?,?,?)';
 export const decideExpense = `UPDATE expenses SET status=?,reason=?,decided_by=?,decided_at=CURRENT_TIMESTAMP
-  WHERE id=? AND status='pending' AND ( ?='rejected' OR cents <= (
+  WHERE id=? AND status='pending' AND member_id<>? AND ${inActivePeriod('expenses')} AND ( ?='rejected' OR cents <= (
     SELECT budget_cents FROM departments WHERE id=expenses.department_id
   ) - COALESCE((SELECT SUM(prior.cents) FROM expenses prior WHERE prior.department_id=expenses.department_id
-      AND prior.status='approved'),0))`;
+      AND prior.status='approved' AND ${inActivePeriod('prior')}),0))`;
 export function decisionParams(input, actor, id) {
   const status = input?.status;
   const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
   if (!['approved','rejected'].includes(status) || (status === 'rejected' && !reason) || reason.length > 255) return null;
-  return [status,status === 'rejected' ? reason : null,actor,id,status];
+  return [status,status === 'rejected' ? reason : null,actor,id,actor,status];
 }
 export function departmentChange(input, id) {
   const cents = input?.budgetCents;
@@ -76,7 +79,7 @@ export function departmentChange(input, id) {
     throw new Error('Podaj budżet od 0 do 999 999 999,99 zł.');
   if (id !== undefined) return {
     sql: `UPDATE departments SET budget_cents=? WHERE id=? AND ? >=
-      (SELECT COALESCE(SUM(cents),0) FROM expenses WHERE department_id=? AND status='approved')`,
+      (SELECT COALESCE(SUM(e.cents),0) FROM expenses e WHERE e.department_id=? AND e.status='approved' AND ${inActivePeriod('e')})`,
     params:[cents,id,cents,id],
     conflict:'Nie znaleziono wydziału lub kwota jest niższa od zatwierdzonych wydatków.'
   };
