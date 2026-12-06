@@ -436,3 +436,21 @@ textarea{width:100%;font:inherit;min-height:76px;border:1px solid #b9c9cf;border
 .profile-identity h2,.profile-identity p{margin:0}.profile-identity p{color:var(--sub);font-size:.9rem}.profile-card h3{margin-top:20px}
 @media(max-width:900px){.event-calendar-layout{grid-template-columns:1fr}}
 @media(max-width:520px){.app-header{flex-wrap:wrap}.header-tools{gap:4px}.app-header button.icon-action{min-width:34px;min-height:34px;padding:6px}.app-header .header-account{max-width:36%}.notification-item{flex-direction:column}.calendar-event{flex-wrap:wrap}.event-actions{margin-left:19px}.tool-actions button{font-size:.8rem}.event-day{min-height:42px}}
+
+/* Finance analytics, consistent with the existing organization workspace. */
+.analytics-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:12px 0}
+.analytics-metric{display:flex;flex-direction:column;gap:6px;min-width:0;background:#f2f6f5;border:1px solid #dce5e9;border-radius:10px;padding:14px}
+.analytics-metric small{color:var(--sub);font-size:.77rem}.analytics-metric strong{font-variant-numeric:tabular-nums;font-size:clamp(1rem,2vw,1.45rem);overflow-wrap:anywhere}
+.analytics-metric.at-risk{border-color:#e4c4a5;background:#fff7ee}
+.analytics-bars{display:grid;gap:13px;margin:18px 0}
+.analytics-bar{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);align-items:start;gap:12px}
+.analytics-bar>strong{font-size:.85rem;overflow-wrap:anywhere}
+.analytics-bar small{display:block;color:var(--sub);text-align:right;font-size:.76rem;margin:3px 0}
+.analytic-track{height:13px;background:#e4ede8;border-radius:5px;overflow:hidden}
+.analytic-track>span{display:block;height:100%;background:#17624f;border-radius:5px}
+.analytic-track.previous{background:#e8eef4}.analytic-track.previous>span{background:#6688a1}
+.analytics-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.78rem}
+.analytics-legend span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:2px;background:#17624f;margin-right:5px}
+.analytics-legend span+span:before{background:#6688a1}
+.analytics-controls .tool-actions button{white-space:nowrap}
+@media(max-width:520px){.analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-metric{padding:10px}.analytics-bar{grid-template-columns:1fr;gap:4px}.analytics-controls .tool-actions{width:100%}.analytics-controls .tool-actions button{flex:1;white-space:normal}}
