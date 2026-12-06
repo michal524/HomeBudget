@@ -2,9 +2,10 @@
 
 **[Otwórz HomeBudget w przeglądarce](https://michal524.github.io/HomeBudget/)**
 
-Wersja na GitHub Pages umożliwia dodawanie przychodów i wydatków, filtrowanie transakcji i sprawdzanie miesięcznego salda. Przy pierwszym otwarciu budżet jest pusty. Wpisy są zapisywane lokalnie w profilu przeglądarki. Aby wrócić do nich później, otwórz ten sam link na tym samym urządzeniu i w tym samym profilu. Wyczyszczenie danych witryny usuwa zapisany budżet.
+Wersja na GitHub Pages umożliwia dodawanie przychodów i wydatków, filtrowanie transakcji i sprawdzanie miesięcznego salda. Przy pierwszym otwarciu budżet jest pusty. Transakcje trafiają do tabeli SQLite. Silnik sql.js wykonuje zapytania w przeglądarce, a IndexedDB przechowuje plik bazy na urządzeniu. Przy pierwszym otwarciu nowej wersji aplikacja importuje wcześniejsze wpisy z localStorage. Aby wrócić do nich później, otwórz ten sam link na tym samym urządzeniu i w tym samym profilu. Wyczyszczenie danych witryny usuwa zapisany budżet.
 
 ## Wersja demonstracyjna z MySQL w Codespaces
+
 
 1. Zaloguj się do GitHuba i [otwórz HomeBudget w Codespaces](https://codespaces.new/michal524/HomeBudget). Wybierz gałąź `main` i kliknij **Create codespace**.
 2. Poczekaj na zakończenie konfiguracji. Środowisko uruchamia MySQL i aplikację, zakłada tabele i wprowadza dane przykładowe.

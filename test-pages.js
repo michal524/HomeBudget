@@ -10,9 +10,16 @@ let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome' });
   const context = await browser.newContext();
+  await context.addInitScript(() => {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), '01'].join('-');
+    const row = { id: 'legacy-test', date, title: 'Wpis sprzed migracji', category: 'Test', cents: -100 };
+    localStorage.setItem('HomeBudget:transactions:v1:' + row.id, JSON.stringify(row));
+  });
   const page = await context.newPage();
   const url = process.env.PAGES_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/HomeBudget/';
   await page.goto(url);
+  await page.getByText('Wpis sprzed migracji').waitFor();
   await page.getByLabel('Kwota (zł)').fill('12.34');
   await page.getByLabel('Opis', { exact: true }).fill('Bilet testowy');
   await page.getByLabel('Kategoria').fill('Transport');
@@ -22,7 +29,20 @@ try {
   const reopened = await context.newPage();
   await reopened.goto(url);
   await reopened.getByText('Bilet testowy').waitFor();
-  assert.match(await reopened.locator('article').first().innerText(), /-12,34/);
+  assert.match(await reopened.locator('article').first().innerText(), /-13,34/);
+  const signature = await reopened.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('HomeBudget-SQLite');
+    open.onsuccess = () => {
+      const request = open.result.transaction('files').objectStore('files').get('budget.sqlite');
+      request.onsuccess = () => {
+        open.result.close();
+        resolve(new TextDecoder().decode(request.result.slice(0, 15)));
+      };
+      request.onerror = () => reject(request.error);
+    };
+    open.onerror = () => reject(open.error);
+  }));
+  assert.equal(signature, 'SQLite format 3');
   const fresh = await browser.newPage();
   await fresh.goto(url);
   await fresh.getByText('Brak transakcji dla wybranego miesiąca i rodzaju.').waitFor();

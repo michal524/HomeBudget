@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { deviceRows } from './database/device.js';
 
 const deviceMode = typeof DEVICE_BUDGET !== 'undefined' && DEVICE_BUDGET;
-const prefix = 'HomeBudget:transactions:v1:';
 const formatter = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
 const monthFormatter = new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric' });
 const dayFormatter = new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long' });
@@ -10,15 +10,10 @@ const money = cents => formatter.format(cents / 100);
 const today = new Date();
 const localDate = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
 
-function readDeviceRows() {
-  return Object.keys(localStorage).filter(key => key.startsWith(prefix))
-    .map(key => JSON.parse(localStorage.getItem(key)))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-}
-
 function EntryForm({ onSave }) {
   const [message, setMessage] = useState('');
-  function submit(event) {
+  const [saving, setSaving] = useState(false);
+  async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
@@ -31,13 +26,15 @@ function EntryForm({ onSave }) {
     const cents = Math.round(form.elements.amount.valueAsNumber * 100);
     const row = { id: crypto.randomUUID(), date: values.get('date'), title, category,
       cents: values.get('kind') === 'expense' ? -cents : cents };
+    setSaving(true);
     try {
-      localStorage.setItem(prefix + row.id, JSON.stringify(row));
-      onSave(row);
+      await onSave(row);
       form.reset();
       setMessage('Zapisano transakcję na tym urządzeniu.');
     } catch {
       setMessage('Nie udało się potwierdzić zapisu. Sprawdź dostępne miejsce i ustawienia przeglądarki.');
+    } finally {
+      setSaving(false);
     }
   }
   return <section><h2>Dodaj transakcję</h2><form onSubmit={submit}>
@@ -46,7 +43,7 @@ function EntryForm({ onSave }) {
     <label>Data<input required type="date" name="date" min="1000-01-01" max="9999-12-31" defaultValue={localDate}/></label>
     <label>Opis<input required name="title" maxLength="255"/></label>
     <label>Kategoria<input required name="category" maxLength="100"/></label>
-    <button>Zapisz transakcję</button>
+    <button disabled={saving}>Zapisz transakcję</button>
     </form><p role="status">{message}</p></section>;
 }
 
@@ -57,13 +54,14 @@ function Dashboard() {
   const [month, setMonth] = useState(deviceMode ? localDate.slice(0,7) : '2026-12');
   useEffect(() => {
     if (deviceMode) {
-      const refresh = () => {
-        try { setRows(readDeviceRows()); setError(false); }
+      const channel = new BroadcastChannel('HomeBudget:sqlite');
+      const refresh = async () => {
+        try { setRows(await deviceRows()); setError(false); }
         catch { setError(true); }
       };
       refresh();
-      window.addEventListener('storage', refresh);
-      return () => window.removeEventListener('storage', refresh);
+      channel.onmessage = refresh;
+      return () => channel.close();
     }
     fetch('/api/demo').then(response => {
       if (!response.ok) throw new Error();
@@ -81,7 +79,14 @@ function Dashboard() {
     <><section className="metrics" aria-label="Podsumowanie miesiąca">
       {[['Saldo miesiąca', income-expenses], ['Przychody', income], ['Wydatki', expenses]].map(([label, amount]) =>
         <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
-    {deviceMode && <EntryForm onSave={row => { setRows(readDeviceRows()); setMonth(row.date.slice(0,7)); setFilter('Wszystkie'); }}/>}
+    {deviceMode && <EntryForm onSave={async row => {
+      setRows(await deviceRows(row));
+      setMonth(row.date.slice(0,7));
+      setFilter('Wszystkie');
+      const channel = new BroadcastChannel('HomeBudget:sqlite');
+      channel.postMessage('saved');
+      channel.close();
+    }}/>}
     <section><div className="section-head"><h2>Transakcje</h2><label>Rodzaj <select value={filter} onChange={event => setFilter(event.target.value)}>
       {['Wszystkie','Przychody','Wydatki'].map(option => <option key={option}>{option}</option>)}</select></label></div>
     {!visible.length && <p>Brak transakcji dla wybranego miesiąca i rodzaju.</p>}
