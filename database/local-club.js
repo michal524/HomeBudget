@@ -1,4 +1,5 @@
-import { saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './workspace.js';
+import { changeInvoice } from './invoices.js';
+import { localToday, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './workspace.js';
 import { requiresPasswordChange } from './account-creation.js';
 import { facultyDashboard } from './faculty-dashboard.js';
 import { attachDocument, readDocument, settleExpense, enrichDocumentState } from './documents.js';
@@ -34,7 +35,10 @@ export function localClub(input) {
     const run=(sql,params)=>db.run(sql,params);
     const actor={id,role,permissions,departmentId:departmentId??null};
     if(input?.downloadDocument) return {value:readDocument(get,actor,input.downloadDocument)};
-    if(input?.calendar){
+    if(input?.invoice){
+      const change=changeInvoice(get,run,actor,crypto.randomUUID(),input.invoice,localToday());
+      audit(null,change.action,change);
+    }else if(input?.calendar){
       const change=saveEvent(get,run,actor,crypto.randomUUID(),input.calendar);
       if(change.scope!=='personal')audit(null,'calendar_'+change.action,{scope:change.scope,departmentId:change.departmentId});
     }else if(input?.profile){

@@ -1,4 +1,5 @@
-import { workspaceSchema, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './database/workspace.js';
+import { invoiceSchema, changeInvoice } from './database/invoices.js';
+import { localToday, workspaceSchema, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './database/workspace.js';
 import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './database/account-creation.js';
 import { installFacultyDashboard, facultyDashboard } from './database/faculty-dashboard.js';
 import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
@@ -27,6 +28,7 @@ export function clubRouter() {
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   db.exec(firstPasswordSchema);
   db.exec(workspaceSchema);
+  db.exec(invoiceSchema);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
   app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
@@ -205,6 +207,17 @@ export function clubRouter() {
       res.json(snapshot(req.member));
     }catch(error){res.status(error.status||400).json({error:error.message});}
   }
+  app.post('/invoices',(req,res)=>{
+    try{
+      atomic(()=>{
+        const get=(sql,params)=>db.prepare(sql).get(...params),run=(sql,params)=>db.prepare(sql).run(...params);
+        const actor={id:req.member.id,role:req.member.role,permissions:effectivePermissions(req.member.role,null,null,get(permissionQuery,[req.member.id]))};
+        const change=changeInvoice(get,run,actor,randomUUID(),req.body,localToday());
+        audit(actor.id,null,change.action,change);
+      });
+      res.json(snapshot(req.member));
+    }catch(error){res.status(error.status||400).json({error:error.message});}
+  });
   app.post('/calendar',(req,res)=>workspaceAction(req,res,'event'));
   app.post('/profile',(req,res)=>workspaceAction(req,res,'profile'));
   app.post('/notifications/read',(req,res)=>workspaceAction(req,res,'read'));

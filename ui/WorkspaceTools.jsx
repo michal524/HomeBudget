@@ -8,7 +8,7 @@ const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(
 const dateObj=s=>new Date(s+'T12:00:00');
 const dateText=s=>dateFmt.format(dateObj(s));
 function EventLine({row,edit,remove,busy=false}){
- return <li className="calendar-event"><span className={'event-dot '+row.kind} aria-hidden="true"/><div className="event-info"><strong>{row.title}</strong><small>{dateText(row.event_date)} · {row.event_time||'Cały dzień'} · {kinds[row.kind]} · {row.scope==='department'?row.department_name||'Dział':scopes[row.scope]}</small>{row.note&&<p>{row.note}</p>}</div>{row.canEdit&&edit&&<div className="event-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>edit(row)}>Edytuj</button><button type="button" className="secondary reject-action" disabled={busy} onClick={()=>remove(row)}>Usuń</button></div>}</li>;
+ return <li className="calendar-event"><span className={'event-dot '+row.kind} aria-hidden="true"/><div className="event-info"><strong>{row.title}</strong><small>{dateText(row.event_date)} · {row.event_time||'Cały dzień'} · {kinds[row.kind]} · {row.source==='invoice'?'Faktura · '+(row.department_name||'Dział'):row.scope==='department'?row.department_name||'Dział':scopes[row.scope]}</small>{row.note&&<p>{row.note}</p>}</div>{row.canEdit&&edit&&<div className="event-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>edit(row)}>Edytuj</button><button type="button" className="secondary reject-action" disabled={busy} onClick={()=>remove(row)}>Usuń</button></div>}</li>;
 }
 export function UpcomingEvents({events=[],today,navigate}){
  const next=events.filter(e=>e.event_date>=today).slice(0,4);
@@ -54,7 +54,7 @@ export function EventCalendar({data,save}){
  <p role="status">{message}</p></section>
  <section className="request-form" aria-label="Lista nadchodzących wydarzeń"><h2>Najbliższe terminy</h2>{upcoming.length?<ul>{upcoming.map(row=><EventLine key={row.id} row={row}/>)}</ul>:<p>Brak nadchodzących wydarzeń.</p>}</section></>;
 }
-const notifyTypes={expense:'Wydatki',document:'Dokumenty',budget:'Budżet',event:'Kalendarz'};
+const notifyTypes={invoice:'Faktury',expense:'Wydatki',document:'Dokumenty',budget:'Budżet',event:'Kalendarz'};
 export function Notifications({items=[],mark,refresh,navigate}){
  const [filter,setFilter]=useState('all'),[type,setType]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[limit,setLimit]=useState(25);
  const unread=items.filter(i=>!i.read).length,visible=items.filter(i=>(filter!=='unread'||!i.read)&&(!type||i.type===type));

@@ -52,6 +52,9 @@ export function correctExpense(get,run,id,actor,input) {
   if(expense.member_id===actor) throw new Error('Nie możesz korygować własnego zgłoszenia.');
   if(expense.revision!==expectedRevision) throw new Error('Kwota została już zmieniona. Odśwież panel.');
   if(expense.current_cents===newCents) throw new Error('Nowa kwota musi różnić się od bieżącej.');
+  // Registered non-void invoices are commitments within the approved amount.
+  const invoiceTable=get("SELECT name FROM sqlite_master WHERE type='table' AND name='registered_invoices'",[]);
+  if(invoiceTable&&get('SELECT COALESCE(SUM(cents),0) n FROM registered_invoices WHERE expense_id=? AND void_at IS NULL',[id]).n>newCents)throw new Error('Najpierw uporządkuj zarejestrowane faktury. Nowa kwota nie może być niższa od ich sumy.');
   const delta=newCents-expense.current_cents;
   if(delta>0) {
     const spent=get(`SELECT COALESCE(SUM(${effectiveCents('e')}),0) spent FROM expenses e

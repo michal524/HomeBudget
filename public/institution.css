@@ -454,3 +454,19 @@ textarea{width:100%;font:inherit;min-height:76px;border:1px solid #b9c9cf;border
 .analytics-legend span+span:before{background:#6688a1}
 .analytics-controls .tool-actions button{white-space:nowrap}
 @media(max-width:520px){.analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.analytics-metric{padding:10px}.analytics-bar{grid-template-columns:1fr;gap:4px}.analytics-controls .tool-actions{width:100%}.analytics-controls .tool-actions button{flex:1;white-space:normal}}
+
+/* Invoice register and supplier directory */
+.invoice-list{display:grid;gap:12px;margin:12px 0}
+.invoice-card{background:#fff;border:1px solid var(--line);border-radius:11px;padding:15px;min-width:0}
+.invoice-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.invoice-heading>div{min-width:0;overflow-wrap:anywhere}.invoice-heading strong{font-size:1.04rem}
+.invoice-status{font-size:.76rem;padding:4px 9px;border-radius:20px;font-weight:650;background:#e8eef4;color:#3e586c}
+.invoice-status.paid{background:#e2f1e9;color:#175a47}.invoice-status.partial{background:#fff3dc;color:#80520e}.invoice-status.overdue{background:#fae5e2;color:#8b352b}.invoice-status.void{background:#edf0f2;color:#56626a}
+.invoice-actions{margin-top:12px}.invoice-actions button{font-size:.82rem}
+.invoice-payments{margin-top:12px;padding:12px;background:#f3f6f7;border-radius:10px}
+.invoice-payments h3{margin:0 0 8px;font-size:.95rem}
+.invoice-payments li,.supplier-list li{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:12px;padding:13px 0!important;flex-wrap:wrap}
+.invoice-payments li>div:first-child,.supplier-list li>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+.invoice-payments p,.supplier-list p{font-size:.85rem;margin:5px 0;color:var(--sub)}
+.supplier-inactive{display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px}.supplier-inactive input{width:auto!important}
+@media(max-width:520px){.invoice-card{padding:10px}.invoice-heading{gap:6px}.invoice-actions button{flex:1}.invoice-payments li,.supplier-list li{flex-direction:column}.invoice-payments li>div:first-child,.supplier-list li>div:first-child{width:100%}}

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { controller, snapshotDb, checkDb } from './local/manager.mjs';
+import { controller, snapshotDb, checkDb, operationLock } from './local/manager.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'HomeBudget local test '));
 const repo=join(root,'upstream'),home=join(root,'installation');
@@ -53,6 +53,20 @@ try{
   commit('initial');
   await manager.run('install');
   const first=state().active;
+  const lockDb=join(home,'.operation-lock.sqlite');
+  const releaseLock=operationLock(lockDb);
+  try{await assert.rejects(manager.run('info'),/Inna operacja/);}finally{releaseLock();}
+  await manager.run('info');
+  // A process ending while holding a transaction must not leave a stale lock.
+  const crash=spawnSync(process.execPath,['--input-type=module','-e',"import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('BEGIN IMMEDIATE');process.exit(17)",lockDb]);
+  assert.equal(crash.status,17);
+  await manager.run('info');
+  mkdirSync(join(home,'.operation-lock'));
+  await assert.rejects(manager.run('info'),/blokadę starego aktualizatora/);
+  assert.ok(existsSync(join(home,'.operation-lock')));
+  rmSync(join(home,'.operation-lock'),{recursive:true});
+  await manager.run('refresh-controller');
+  assert.equal(state().active,first);
   assert.equal(value(),'initial');
   assert.equal((await fetch(manager.url+'/api/local-control/status')).status,403);
   setValue('before update');
@@ -64,6 +78,7 @@ try{
   const second=state().active;
   assert.notEqual(first,second);
   assert.equal(state().previous.release,first);
+  assert.equal(readFileSync(join(home,'local','manager.mjs'),'utf8'),readFileSync(join(repo,'local','manager.mjs'),'utf8'));
   assert.equal(value(),'before update');
   setValue('after update');
   await manager.run('rollback',{confirm:async()=>true});
