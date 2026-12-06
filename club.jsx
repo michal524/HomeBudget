@@ -70,7 +70,7 @@ function Budget({ data, save }) {
     if (!purpose) { setMessage('Wpisz cel zakupu.'); return; }
     setBusy(true);
     try {
-      await save({ purpose,cents:Math.round(form.elements.amount.valueAsNumber * 100) });
+      await save({ purpose,cents:Math.round(form.elements.amount.valueAsNumber * 100),expectedPeriod:data.period.id });
       form.reset();
       setMessage('Zgłoszenie zapisane. Oczekuje na decyzję skarbnika.');
     } catch (error) { setMessage(error.message); }
@@ -86,7 +86,7 @@ function Budget({ data, save }) {
       <button disabled={busy}>Wyślij zgłoszenie</button></form><p role="status">{message}</p></section> : <p role="status">Nie masz uprawnienia do zgłaszania wydatków. Możesz nadal przeglądać swoje zgłoszenia.</p>}</> :
     <p>Administrator musi przypisać Twoje konto do wydziału. Po przypisaniu odśwież stronę.</p>}
     <section><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
-      <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]}</small>
+      <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]} · {row.period_label}</small>
       {row.reason && <small>Powód odrzucenia: {row.reason}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
       <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
 }
@@ -115,8 +115,10 @@ function BudgetChart({ budgets }) {
 function TreasuryReport({ budgets, history }) {
   const [department,setDepartment] = useState('');
   const [status,setStatus] = useState('');
+  const [period,setPeriod] = useState('');
+  const periods=Array.from(new Map((history||[]).map(row=>[row.period_id,row.period_label])).entries());
   const departments = budgets ?? Array.from(new Map((history || []).map(row=>[row.department_id,{id:row.department_id,name:row.department}])).values());
-  const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status));
+  const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status) && (!period || row.period_id===period));
   return <>{budgets && <section className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów wydziałów">
       <table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
@@ -127,9 +129,10 @@ function TreasuryReport({ budgets, history }) {
       <div className="history-filters"><label>Wydział w historii<select aria-label="Wydział w historii" value={department} onChange={e=>setDepartment(e.target.value)}>
         <option value="">Wszystkie wydziały</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <label>Status decyzji<select aria-label="Status decyzji" value={status} onChange={e=>setStatus(e.target.value)}>
-        <option value="">Wszystkie decyzje</option><option value="approved">Zatwierdzone</option><option value="rejected">Odrzucone</option></select></label></div>
+        <option value="">Wszystkie decyzje</option><option value="approved">Zatwierdzone</option><option value="rejected">Odrzucone</option></select></label>
+      <label>Okres decyzji<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="">Wszystkie okresy</option>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
       {visible.length ? <ul>{visible.map(row=><li key={row.id}><div><strong>{row.purpose}</strong>
-        <small>{row.department} · {row.employee}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
+        <small>{row.department} · {row.employee} · {row.period_label}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
         {row.reason && <small>Powód odrzucenia: {row.reason}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
         <p>Brak decyzji dla wybranych filtrów.</p>}
     </section>}</>;
@@ -153,8 +156,8 @@ function Treasury({ data, decide }) {
     {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
-      <button value="approved" disabled={busy || row.cents > row.available}>Zatwierdź</button>
-      <button className="secondary" value="rejected" disabled={busy}>Odrzuć</button></form></section>)}
+      <button value="approved" disabled={busy || row.member_id===data.id || row.cents > row.available}>Zatwierdź</button>
+      <button className="secondary" value="rejected" disabled={busy || row.member_id===data.id}>Odrzuć</button></form>{row.member_id===data.id && <p>Własne zgłoszenie musi rozpatrzyć inny skarbnik.</p>}</section>)}
     <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history}/></>;
 }
 
@@ -227,7 +230,7 @@ function Departments({ data, save }) {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
-    const input = {budgetCents:Math.round(form.elements.budget.valueAsNumber*100)};
+    const input = {budgetCents:Math.round(form.elements.budget.valueAsNumber*100),expectedPeriod:data.period.id};
     if (editing === 'new') input.name = values.get('name');
     else input.id = editing;
     setBusy(true);
@@ -251,12 +254,40 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
+const auditLabels = {period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
 function Audit({rows=[]}) {
   return <section className="request-form admin-audit"><h2>Dziennik administracyjny</h2><p>Ostatnie 200 operacji. Kody i hasła nie są zapisywane.</p>
     {rows.length ? <ul>{rows.map(row=><li key={row.id}><div><strong>{auditLabels[row.action] || row.action}</strong>
       <small>{row.actor}{row.target?' → '+row.target:''} · {decisionDate.format(new Date(row.created_at.replace(' ','T')+'Z'))}</small>
       {row.details!=='{}' && <small>{row.details}</small>}</div></li>)}</ul> : <p>Brak operacji.</p>}</section>;
+}
+function Periods({data,save}) {
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  async function submit(event) {
+    event.preventDefault();
+    const form=event.currentTarget, values=new FormData(form);
+    setBusy(true);setMessage('');
+    try {
+      await save({year:Number(values.get('year')),month:values.get('month')===''?null:Number(values.get('month')),expectedPeriod:data.period.id});
+      form.reset();setMessage('Otwarto nowy okres budżetowy.');
+    } catch(error){setMessage(error.message);} finally{setBusy(false);}
+  }
+  return <section className="request-form period-admin"><h2>Okresy budżetowe</h2>
+    <p>Aktywny okres: <strong>{data.period.label}</strong>. Zamknięcie zachowuje dotychczasowe budżety i wydatki w archiwum. Nowy okres zaczyna się od zerowych budżetów. Najpierw rozpatrz wszystkie zgłoszenia.</p>
+    <form onSubmit={submit}><label>Rok budżetowy<input name="year" type="number" min="2000" max="9998" required defaultValue={new Date().getFullYear()+1}/></label>
+      <label>Miesiąc budżetowy<select name="month"><option value="">Cały rok</option>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('pl-PL',{month:'long'}).format(new Date(2020,i,1))}</option>)}</select></label>
+      <label className="period-confirm"><input type="checkbox" required name="confirm"/> Potwierdzam zamknięcie bieżącego okresu i wyzerowanie nowych budżetów.</label>
+      <button disabled={busy}>Otwórz okres</button></form><p role="status">{message}</p></section>;
+}
+function Archive({rows}) {
+  const [selected,setSelected]=useState('');
+  if (!rows?.length) return null;
+  const periods=Array.from(new Map(rows.map(row=>[row.period_id,row.period_label])).entries());
+  const period=periods.some(([id])=>id===selected)?selected:periods[0][0];
+  return <section className="request-form treasury-budgets" aria-label="Archiwum budżetów"><h2>Archiwum budżetów</h2>
+    <label>Okres archiwalny<select value={period} onChange={e=>setSelected(e.target.value)}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+    <div className="budget-scroll" tabIndex="0" role="region" aria-label="Budżety zamknięte"><table><thead><tr><th>Wydział</th><th>Budżet</th><th>Zatwierdzone</th><th>Niewykorzystane</th></tr></thead>
+      <tbody>{rows.filter(row=>row.period_id===period).map(row=><tr key={row.department_id}><th scope="row">{row.department_name}</th><td>{money(row.budget_cents)}</td><td>{money(row.spent)}</td><td>{money(row.budget_cents-row.spent)}</td></tr>)}</tbody></table></div></section>;
 }
 function Club() {
   const [recover,setRecover] = useState(false);
@@ -293,13 +324,15 @@ function Club() {
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={entry || !data ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
     {error && <p role="alert">{error}</p>}
-    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Departments data={data} save={saveDepartment}/><Audit rows={data.audit}/></div> :
+    {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
+    {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Audit rows={data.audit}/></div> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
       data === null ? (recover ? <ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/> : local ? <DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/> : <Account signIn={setData} recover={()=>setRecover(true)} notice={notice}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
       {data.budgets && <BudgetChart budgets={data.budgets}/>}
       <TreasuryReport budgets={data.budgets} history={data.history}/>
     </>}
+    {!entry && data && <Archive rows={data.archives}/>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
     {data && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
 }

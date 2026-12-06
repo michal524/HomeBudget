@@ -1,3 +1,4 @@
+import { activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod } from './periods.js';
 import { permissionQuery, permissionValues, savePermissions, effectivePermissions } from './permissions.js';
 import { changeBlocked, auditInsert, auditQuery, consumeReset } from './account-security.js';
 import { directoryQuery, profileValues, saveProfile } from './profiles.js';
@@ -19,7 +20,13 @@ export function localClub(input) {
     const own = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const permissions = effectivePermissions(role,departmentId,own,rows(permissionQuery,[id])[0]);
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
-    if (input?.accountStatus) {
+    const get=(sql,params)=>rows(sql,params)[0];
+    const run=(sql,params)=>db.run(sql,params);
+    if (input?.period) {
+      if (role!=='admin') throw new Error('Zaloguj się jako administrator.');
+      const change=openPeriod(get,run,input.period);
+      audit(null,'period_opened',change);
+    } else if (input?.accountStatus) {
       const {id:target,blocked} = input.accountStatus;
       if (role !== 'admin' || target === id || typeof blocked !== 'boolean' || !db.exec('SELECT id FROM members WHERE id=?',[target]).length)
         throw new Error('Nie można zmienić statusu tego konta.');
@@ -31,6 +38,7 @@ export function localClub(input) {
       audit(target,blocked?'account_blocked':'account_unblocked',{});
     } else if (input?.department) {
       if (role !== 'admin') throw new Error('Zaloguj się jako administrator.');
+      checkPeriod(get,input.department.expectedPeriod);
       const change = departmentChange(input.department,input.department.id);
       db.run(change.sql,change.params);
       if (!db.getRowsModified()) throw new Error(change.conflict);
@@ -53,16 +61,19 @@ export function localClub(input) {
     } else if (input?.decision) {
       const params = decisionParams(input,id,input.decision);
       if (!permissions.decide_expenses || !params) throw new Error('Sprawdź decyzję i uzasadnienie.');
+      if (get('SELECT member_id FROM expenses WHERE id=?',[input.decision])?.member_id===id) throw new Error('Nie możesz rozpatrzyć własnego zgłoszenia.');
       db.run(decideExpense,params);
       if (!db.getRowsModified()) throw new Error('Decyzja została już zapisana lub brakuje środków.');
     } else if (input) {
       if (!permissions.submit_expenses || !validRequest(input)) throw new Error('Sprawdź dane zgłoszenia.');
+      checkPeriod(get,input.expectedPeriod);
       db.run(addExpense,[crypto.randomUUID(),departmentId,id,input.purpose.trim(),input.cents]);
     }
     const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
-    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,
+    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),
+      archives:role==='admin' || updatedPermissions.budgets==='all' ? rows(allArchives) : updatedDept && (role==='member' || updatedPermissions.budgets==='department') ? rows(departmentArchives,[updatedDept]) : undefined,
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
