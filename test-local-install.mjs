@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, copyFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, copyFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -49,7 +49,7 @@ try{
   writeFileSync(join(repo,'server.js'),fixture);
   writeFileSync(join(repo,'test-club.js'),'console.log("fixture test");');
   copyFileSync(new URL('./local/manager.mjs',import.meta.url),join(repo,'local','manager.mjs'));
-  for(const name of ['Instaluj.bat','Uruchom.bat','Zatrzymaj.bat','Aktualizuj.bat','Kopia_zapasowa.bat','Cofnij_aktualizacje.bat','Pierwszy_admin.bat','Informacje.bat'])copyFileSync(new URL('./'+name,import.meta.url),join(repo,name));
+  for(const name of ['Instaluj.bat','Uruchom.bat','Zatrzymaj.bat','Aktualizuj.bat','Kopia_zapasowa.bat','Przywroc_kopie.bat','Cofnij_aktualizacje.bat','Pierwszy_admin.bat','Informacje.bat'])copyFileSync(new URL('./'+name,import.meta.url),join(repo,name));
   commit('initial');
   await manager.run('install');
   const first=state().active;
@@ -74,6 +74,10 @@ try{
   commit('broken');
   await assert.rejects(manager.run('update'),/Przywrócono poprzednią wersję/);
   assert.equal(state().active,first);
+  assert.equal(value(),'before update');
+  setValue('after failure');
+  const choices=readdirSync(manager.backups).filter(name=>name.endsWith('.sqlite')).sort().reverse();
+  await manager.run('restore',{choose:async()=>String(choices.indexOf(manual)+1),confirm:async()=>true});
   assert.equal(value(),'before update');
   await manager.run('stop');
   assert.equal(existsSync(join(home,'server.running')),false);

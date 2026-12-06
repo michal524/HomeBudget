@@ -23,3 +23,4 @@ jobs:
       - run: node test-local-install.mjs
       - run: npm ci
       - run: node test-club.js
+      - run: node test-local-server.mjs

@@ -1,5 +1,5 @@
 // Local deployment controller. No application data is stored in the checkout.
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync, copyFileSync, openSync, closeSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync, copyFileSync, openSync, closeSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 const upstream='https://github.com/michal524/HomeBudget.git';
-const launcherNames=['Instaluj.bat','Uruchom.bat','Zatrzymaj.bat','Aktualizuj.bat','Kopia_zapasowa.bat','Cofnij_aktualizacje.bat','Pierwszy_admin.bat','Informacje.bat'];
+const launcherNames=['Instaluj.bat','Uruchom.bat','Zatrzymaj.bat','Aktualizuj.bat','Kopia_zapasowa.bat','Przywroc_kopie.bat','Cofnij_aktualizacje.bat','Pierwszy_admin.bat','Informacje.bat'];
 const defaultRoot=()=>resolve(process.env.HOMEBUDGET_HOME||join(process.env.LOCALAPPDATA||homedir(),'HomeBudget'));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const idPattern=/^[a-f0-9]{40}-[a-f0-9]{8}$/;
@@ -201,6 +201,30 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       throw new Error('Aktualizacja nieudana. Przywrócono poprzednią wersję i bazę: '+error.message);
     }
   }
+  function backupNames(){return readdirSync(backups).filter(name=>backupPattern.test(name)).sort().reverse();}
+  async function restoreBackup(s,choose,confirm){
+    const choices=backupNames();
+    ensure(choices.length,'Brak kopii zapasowych.');
+    console.log(choices.map((name,i)=>(i+1)+'. '+name).join('\n'));
+    const selected=Number(await choose('Numer kopii do przywrócenia: '));
+    ensure(Number.isSafeInteger(selected)&&selected>=1&&selected<=choices.length,'Nieprawidłowy numer kopii.');
+    const name=choices[selected-1];
+    checkDb(backupPath(name));
+    ensure(await confirm('Zastąpienie bazy wybraną kopią może cofnąć późniejsze zmiany. Bieżące dane zostaną zabezpieczone. Wpisz PRZYWROC: ','PRZYWROC'),'Anulowano.');
+    await stop(s);
+    const safety=backup();
+    atomicJson(journalFile,{old:s,backup:safety});
+    try{
+      restore(name);
+      await start(s);await stop(s);checkDb(dbPath);await start(s);
+      rmSync(journalFile);
+      console.log('Przywrócono kopię.');browser();
+    }catch(error){
+      try{await stop(s);restore(safety);await start(s);rmSync(journalFile);}
+      catch(recovery){throw new Error('Nie zakończono odzyskiwania. Użyj Cofnij_aktualizacje.bat. '+recovery.message);}
+      throw new Error('Nie można przywrócić kopii w tej wersji aplikacji. Przywrócono bieżące dane. '+error.message);
+    }
+  }
   async function rollback(confirm){
     const s=readState();
     const pending=existsSync(journalFile)?JSON.parse(readFileSync(journalFile,'utf8')):null;
@@ -219,7 +243,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
     rmSync(journalFile);
     console.log('Przywrócono poprzednią wersję.');browser();
   }
-  async function run(action,{confirm=async()=>false,login=''}={}){
+  async function run(action,{confirm=async()=>false,choose=async()=>'',login=''}={}){
     ensure(Number(process.versions.node.split('.')[0])>=24,'Wymagany Node.js 24 lub nowszy.');
     for(const dir of [home,data,backups,releases])mkdirSync(dir,{recursive:true});
     try{mkdirSync(lock);}catch{throw new Error('Inna operacja trwa lub pozostała blokada po awarii. Sprawdź, czy żaden skrypt nie pracuje, zanim usuniesz .operation-lock.');}
@@ -229,7 +253,11 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       if(action==='update')return await update();
       if(action==='rollback')return await rollback(confirm);
       const s=readState();
-      if(action==='start')return await start(s,{show:true});
+      if(action==='start'){
+        if(existsSync(dbPath)&&!backupNames().some(name=>name.startsWith(now().slice(0,8))))backup();
+        return await start(s,{show:true});
+      }
+      if(action==='restore')return await restoreBackup(s,choose,confirm);
       if(action==='stop'){await stop(s);console.log('Serwer zatrzymany.');return;}
       if(action==='backup'){return backup();} // VACUUM INTO creates a consistent SQLite snapshot even with the server running.
       if(action==='admin'){
@@ -247,9 +275,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const action=process.argv[2]||'info';
   let prompt;
   try{
-    if(['rollback','admin'].includes(action))prompt=createInterface({input:stdin,output:stdout});
+    if(['rollback','restore','admin'].includes(action))prompt=createInterface({input:stdin,output:stdout});
     const login=action==='admin'?await prompt.question('Login zarejestrowanego administratora: '):'';
-    await controller(defaultRoot()).run(action,{login,confirm:async question=>(await prompt.question(question)).trim()==='COFNIJ'});
+    await controller(defaultRoot()).run(action,{login,choose:async question=>prompt.question(question),confirm:async(question,expected='COFNIJ')=>(await prompt.question(question)).trim()===expected});
   }catch(error){console.error('Błąd: '+error.message);process.exitCode=1;}
   finally{prompt?.close();}
 }
