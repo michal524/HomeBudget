@@ -7,6 +7,7 @@ import { leaveDemo, issueDemoReset, resetDemoPassword, createDemoAccount, change
 import { localClub } from './database/local-club.js';
 
 const local = typeof DEVICE_BUDGET !== 'undefined' && DEVICE_BUDGET;
+const installed = typeof LOCAL_INSTALLATION !== 'undefined' && LOCAL_INSTALLATION;
 const currency = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
 const money = cents => currency.format(cents / 100);
 const statuses = { pending:'Oczekujące', approved:'Zatwierdzone', rejected:'Odrzucone' };
@@ -604,6 +605,6 @@ function Club() {
     {!entry && data && <CorrectionHistory rows={data.corrections}/>}
     {!entry && data && <Archive rows={data.archives}/>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
-    {data && !data.mustChangePassword && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
+    {data && !data.mustChangePassword && !entry && !installed && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
 }
 createRoot(document.getElementById('root')).render(<Club/>);

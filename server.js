@@ -1,14 +1,30 @@
 import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { clubRouter } from './club-api.js';
 import { pool, demoEmail } from './database/connection.js';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
+const localToken=process.env.HOMEBUDGET_LOCAL_TOKEN;
+const installed=Boolean(localToken);
+if(installed&&!/^[a-f0-9]{64}$/.test(localToken)) throw new Error('Nieprawidłowy klucz lokalnego serwera.');
 const root = fileURLToPath(new URL('.', import.meta.url));
-const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx','club.jsx'], outdir:'dist', bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"' } });
+const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx','club.jsx'], outdir:'dist', bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"', LOCAL_INSTALLATION: JSON.stringify(installed) } });
 const app = express();
-app.use('/api/club', clubRouter());
+const router=clubRouter();
+app.use('/api/club', router);
+if(installed){
+  app.use('/api/local-control',(req,res,next)=>{
+    const token=req.get('X-HomeBudget-Control')||'';
+    res.set('Cache-Control','no-store');
+    if(!/^[a-f0-9]{64}$/.test(token)||!timingSafeEqual(Buffer.from(token),Buffer.from(localToken))) return res.sendStatus(403);
+    next();
+  });
+  app.get('/api/local-control/status',(_req,res)=>res.json({ready:true,version:process.env.HOMEBUDGET_RELEASE||'dev'}));
+  app.post('/api/local-control/stop',(_req,res)=>{res.set('Connection','close').sendStatus(204);shutdown();});
+}
 app.get('/api/demo', async (_req, res) => {
+  if(installed) return res.status(503).json({error:'Budżet osobisty MySQL nie jest częścią lokalnej instalacji instytucji.'});
   try {
     const [rows] = await pool.execute(`
       SELECT t.id, t.booked_on AS date, COALESCE(t.description, c.name) AS title, c.name AS category,
@@ -31,6 +47,18 @@ for (const file of bundle.outputFiles) {
   app.get('/' + name, (_req, res) => res.type('js').send(file.text));
 }
 app.use(express.static(root + 'public'));
-app.listen(Number(process.env.PORT || 3000), '127.0.0.1', function () {
+const server=app.listen(Number(process.env.PORT || 3000), '127.0.0.1', function () {
   console.log('HomeBudget: http://127.0.0.1:' + this.address().port);
 });
+
+let closing=false;
+function shutdown(){
+  if(closing)return;
+  closing=true;
+  server.close(async error=>{
+    try{router.closeDatabase();await pool.end();}catch(e){console.error(e.message);process.exitCode=1;}
+    if(error){console.error(error.message);process.exitCode=1;}
+  });
+}
+process.on('SIGINT',shutdown);
+process.on('SIGTERM',shutdown);
