@@ -1,3 +1,4 @@
+import { effectiveCents } from './corrections.js';
 // An explicit period is an independent allocation, never a calendar-time guess.
 export const periodSchema = `
   CREATE TABLE IF NOT EXISTS budget_periods (
@@ -53,7 +54,7 @@ export function openPeriod(get,run,input) {
   if (get('SELECT id FROM budget_periods WHERE id=? OR (end_date IS NOT NULL AND end_date>?) LIMIT 1',[next.id,next.start]))
     throw new Error('Nowy okres musi następować po poprzednim i nie może się z nim pokrywać.');
   run(`INSERT INTO archived_budgets(period_id,department_id,department_name,budget_cents,spent)
-    SELECT ?,d.id,d.name,d.budget_cents,COALESCE((SELECT SUM(e.cents) FROM expenses e
+    SELECT ?,d.id,d.name,d.budget_cents,COALESCE((SELECT SUM(${effectiveCents('e')}) FROM expenses e
       WHERE e.department_id=d.id AND e.status='approved' AND ${inActivePeriod('e')}),0) FROM departments d`,[current.id]);
   run("UPDATE budget_periods SET active=0,closed_at=CURRENT_TIMESTAMP WHERE id=?",[current.id]);
   run('INSERT INTO budget_periods(id,label,start_date,end_date,active) VALUES(?,?,?,?,1)',[next.id,next.label,next.start,next.end]);

@@ -123,3 +123,8 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .category-admin .category-create { grid-template-columns:minmax(0,1fr) auto; margin-bottom:18px }
 .category-admin .category-limit { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)) }
 @media(max-width:680px) { .category-admin .category-create { grid-template-columns:1fr } }
+
+.correction-action { flex-basis:100%; min-width:0 }
+.correction-action .correction-form { margin-top:10px; padding:12px; border-radius:8px; background:#edf3ee; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)) }
+.correction-form p { grid-column:1/-1; margin:0 }
+.request-form li:has(>.correction-action) { flex-wrap:wrap }

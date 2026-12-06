@@ -1,3 +1,4 @@
+import { correctionSchema, correctionInput, correctExpense, allCorrections, ownCorrections, scopedCorrections } from './database/corrections.js';
 import { categorySchema, catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './database/categories.js';
 import { periodSchema, activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod, periodSpec } from './database/periods.js';
 import { permissionSchema, permissionQuery, permissionValues, savePermissions, effectivePermissions } from './database/permissions.js';
@@ -17,7 +18,7 @@ export function clubRouter() {
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
   db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
   db.exec('BEGIN IMMEDIATE');
-  try { db.exec(periodSchema); db.exec(categorySchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
+  try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -76,6 +77,7 @@ export function clubRouter() {
     else if (permissions.budgets === 'department') result.budgets = db.prepare(departmentQuery).all(dept.department_id);
     if (permissions.history === 'all') result.history = db.prepare(decisionHistory).all();
     else if (permissions.history === 'department') result.history = db.prepare(departmentHistory).all(dept.department_id);
+    result.corrections = role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare(directoryQuery).all();
@@ -262,6 +264,20 @@ export function clubRouter() {
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     res.json(snapshot(req.member));
+  });
+  app.post('/requests/:id/corrections', (req,res) => {
+    if(req.member.role!=='treasurer'||db.prepare(permissionQuery).get(req.member.id)?.decide_expenses===0)
+      return res.status(403).json({error:'Wymagane uprawnienie skarbnika do podejmowania decyzji.'});
+    try { correctionInput(req.body); } catch(error) { return res.status(400).json({error:error.message}); }
+    if(db.prepare('SELECT member_id FROM expenses WHERE id=?').get(req.params.id)?.member_id===req.member.id)
+      return res.status(403).json({error:'Nie możesz korygować własnego zgłoszenia.'});
+    try {
+      atomic(()=>{
+        const change=correctExpense((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),req.params.id,req.member.id,req.body);
+        audit(req.member.id,null,'expense_corrected',change);
+      });
+    } catch(error) { return res.status(409).json({error:error.message}); }
+    res.status(201).json(snapshot(req.member));
   });
   app.post('/requests/:id/decision', (req,res) => {
     if (req.member.role !== 'treasurer') return res.status(403).json({error:'Wymagane konto skarbnika.'});

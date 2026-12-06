@@ -1,3 +1,4 @@
+import { effectiveCents } from './corrections.js';
 import { activePeriod, activePeriodId, inActivePeriod } from './periods.js';
 
 export const categorySchema = `
@@ -33,7 +34,7 @@ export const setExpenseCategory = 'UPDATE expense_categories SET category_id=? W
 export function categoryOf(alias) {
   return `(SELECT category_id FROM expense_categories WHERE expense_id=${alias}.id)`;
 }
-const spentInCategory = (department,category) => `COALESCE((SELECT SUM(prior.cents) FROM expenses prior
+const spentInCategory = (department,category) => `COALESCE((SELECT SUM(${effectiveCents('prior')}) FROM expenses prior
   JOIN expense_categories pc ON pc.expense_id=prior.id
   WHERE prior.department_id=${department} AND pc.category_id=${category}
     AND prior.status='approved' AND ${inActivePeriod('prior')}),0)`;
@@ -48,7 +49,7 @@ export const categoryApprovalGuard = alias => `NOT EXISTS(SELECT 1 FROM category
 // rows retain the exact historical caps, rather than inheriting new-period caps.
 const categoryTotals = `WITH usage AS (
   SELECT ep.period_id,e.department_id,ec.category_id,
-    SUM(CASE WHEN e.status='approved' THEN e.cents ELSE 0 END) spent,
+    SUM(CASE WHEN e.status='approved' THEN ${effectiveCents('e')} ELSE 0 END) spent,
     SUM(CASE WHEN e.status='pending' THEN e.cents ELSE 0 END) pending
   FROM expenses e JOIN expense_periods ep ON ep.expense_id=e.id
   JOIN expense_categories ec ON ec.expense_id=e.id
@@ -96,7 +97,7 @@ export function changeCategoryLimit(get,run,input) {
   const previous=get('SELECT limit_cents FROM category_limits WHERE period_id=? AND department_id=? AND category_id=?',args)?.limit_cents??null;
   if (limitCents===null) run('DELETE FROM category_limits WHERE period_id=? AND department_id=? AND category_id=?',args);
   else {
-    const spent=get(`SELECT COALESCE(SUM(e.cents),0) spent FROM expenses e
+    const spent=get(`SELECT COALESCE(SUM(${effectiveCents('e')}),0) spent FROM expenses e
       JOIN expense_categories ec ON ec.expense_id=e.id
       WHERE e.department_id=? AND ec.category_id=? AND e.status='approved' AND ${inActivePeriod('e')}`,[departmentId,category]).spent;
     if (limitCents<spent) throw new Error('Limit nie może być niższy od zatwierdzonych wydatków kategorii.');
