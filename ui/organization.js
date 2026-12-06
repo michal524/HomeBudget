@@ -8,7 +8,7 @@ export function organizationView(data){
   const transform=(row,keys)=>{const copy={...row};for(const key of keys)if(typeof copy[key]==='string')copy[key]=unitName(copy[key]);return copy;};
   const result={...data};
   if(data.department)result.department=transform(data.department,['name']);
-  for(const key of ['departments','budgets','dashboard','history','requests','queue','categoryTotals','archives','corrections']){
+  for(const key of ['departments','budgets','dashboard','history','requests','queue','categoryTotals','archives','corrections','events']){
     if(Array.isArray(data[key]))result[key]=data[key].map(row=>transform(row,['name','department','department_name']));
   }
   return result;
@@ -39,6 +39,7 @@ export function auditFacts(row,departments=[],categories=[]){
       add('Dział',department(d.departmentId));add('Kategoria',category(d.categoryId));add('Okres',period(d.periodId));
       add('Poprzedni limit',d.previousLimitCents===null?'Bez limitu':amount(d.previousLimitCents));
       add('Nowy limit',d.limitCents===null?'Bez limitu':amount(d.limitCents));break;
+    case 'calendar_create':case 'calendar_update':case 'calendar_delete':add('Zakres',d.scope==='organization'?'Cała organizacja':'Dział');if(d.departmentId)add('Dział',department(d.departmentId));break;
     case 'category_created':add('Kategoria',d.name);break;
     case 'department_change':add('Dział',d.name?unitName(d.name):department(d.id));add('Budżet',amount(d.budgetCents));break;
     case 'period_opened':add('Zamknięty okres',period(d.previous));add('Nowy okres',period(d.next));break;
