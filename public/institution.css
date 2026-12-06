@@ -102,3 +102,9 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .permissions label { display:flex; align-items:center; gap:9px; padding:4px 0 }
 .permissions input { min-height:0; width:18px; height:18px; accent-color:var(--green) }
 @media(max-width:680px) { .people .user-edit { grid-template-columns:1fr } }
+
+.account-actions,.reset-code { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; padding:12px; background:#eff3ea; border-radius:8px }
+.reset-code { margin:12px 20px; flex-direction:column }
+.reset-code input { width:100%; font-family:monospace }
+.admin-audit { grid-column:1/-1 }
+.admin-audit small { overflow-wrap:anywhere }

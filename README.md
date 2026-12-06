@@ -32,6 +32,9 @@ Dane serwerowe są w `.club-data/budget.sqlite`. Wszystkie osoby muszą korzysta
 
 Po zalogowaniu skarbnik widzi budżet, zatwierdzone wydatki, kwotę oczekującą i dostępne środki każdego wydziału. W sekcji **Historia decyzji** może połączyć filtr wydziału ze statusem decyzji i sprawdzić uzasadnienie odrzucenia.
 
+## Bezpieczeństwo kont
+Administrator może blokować i odblokowywać inne konta. Blokada usuwa aktywne sesje; odblokowanie wymaga ponownego logowania. Nie można zablokować własnego konta administratora. Administrator może wygenerować jednorazowy kod odzyskiwania (15 minut), przekazać go zaufanym kanałem, a użytkownik wprowadza kod i nowe hasło przez „Nie pamiętam hasła”. Po zmianie hasła dotychczasowe sesje wygasają. W demo kod działa tylko w tej samej przeglądarce. Serwer ogranicza operacje logowania, rejestracji i resetu do 20 prób na IP w ciągu 15 minut (licznik w pamięci, przy proxy wymaga świadomej konfiguracji). Dziennik pokazuje ostatnie 200 operacji administratora bez haseł i kodów. Daty utworzenia starszych kont nie są rekonstruowane.
+
 ## API dla panelu skarbnika
 
 Zalogowany skarbnik pobiera kolejkę z pola `queue` odpowiedzi `GET /api/club`. Każdy wpis zawiera identyfikator, pracownika, wydział, cel, kwotę i dostępny budżet w groszach. Decyzję wysyła do `POST /api/club/requests/:id/decision` jako JSON z polem `status` równym `approved` lub `rejected`. Dla odrzucenia wymagane jest też pole `reason`.

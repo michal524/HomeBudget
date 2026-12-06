@@ -1,3 +1,4 @@
+import { accountSchema, recordCreated, recordLogin, changeBlocked, auditInsert, auditQuery, issueReset, findReset, consumeReset, resetLifetime, validPassword } from './database/account-security.js';
 import { directoryQuery, profileSchema, profileValues, saveProfile } from './database/profiles.js';
 import express from 'express';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,7 +12,7 @@ export function clubRouter() {
   const directory = new URL('./.club-data/', import.meta.url);
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
-  db.exec(schema + departmentSchema + ';' + profileSchema);
+  db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema);
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -24,6 +25,31 @@ export function clubRouter() {
   function sessionKey(req) {
     const value = req.headers.cookie?.match(/(?:^|;\s*)club_session=([a-f0-9]{64})(?:;|$)/);
     return digest(value?.[1] || '');
+  }
+  const blocked = id => Boolean(db.prepare('SELECT blocked FROM account_state WHERE member_id=?').get(id)?.blocked);
+  const audit = (actor,target,action,details) => db.prepare(auditInsert).run(actor,target,action,JSON.stringify(details));
+  function atomic(operation) {
+    db.exec('BEGIN IMMEDIATE');
+    try { const result = operation(); db.exec('COMMIT'); return result; }
+    catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  // Limit expensive password operations per IP; do not trust caller-supplied forwarding headers.
+  const attempts = new Map();
+  const windowMs = 15 * 60 * 1000;
+  function throttle(req,res,next) {
+    const now = Date.now();
+    for (const [key,value] of attempts) if (value.until <= now) attempts.delete(key);
+    const key = req.ip;
+    let entry = attempts.get(key);
+    if (!entry) {
+      if (attempts.size >= 10000) return res.status(429).json({error:'Spróbuj ponownie później.'});
+      entry = {count:0,until:now+windowMs}; attempts.set(key,entry);
+    }
+    if (++entry.count > 20) {
+      res.set('Retry-After',String(Math.ceil((entry.until-now)/1000)));
+      return res.status(429).json({error:'Zbyt wiele prób. Spróbuj ponownie później.'});
+    }
+    next();
   }
   function snapshot(member) {
     const {role} = db.prepare('SELECT role FROM members WHERE id=?').get(member.id);
@@ -38,27 +64,36 @@ export function clubRouter() {
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare(directoryQuery).all();
+      result.audit = db.prepare(auditQuery).all();
     }
     return result;
   }
   for (const action of ['register', 'login']) {
-    app.post('/' + action, async (req, res) => {
+    app.post('/' + action, throttle, async (req, res) => {
       const login = req.body?.login?.trim?.();
       const password = req.body?.password;
       if (typeof login !== 'string' || !/^[\p{L}\p{N}_.-]{3,48}$/u.test(login) ||
           typeof password !== 'string' || password.length < 8 || password.length > 128)
         return res.status(400).json({error:'Login musi mieć 3–48 znaków, a hasło 8–128 znaków.'});
       let member = db.prepare('SELECT * FROM members WHERE login=?').get(login);
-      const salt = action === 'login' && member ? member.password_hash.split(':')[0] : randomBytes(16).toString('hex');
+      const salt = action === 'login' && member?.password_hash ? member.password_hash.split(':')[0] : randomBytes(16).toString('hex');
       const hash = await derive(password, salt, 64);
       if (action === 'register') {
         member = { id: randomUUID(), login };
-        const added = db.prepare('INSERT INTO members(id,login,password_hash) VALUES(?,?,?) ON CONFLICT(login) DO NOTHING')
-          .run(member.id, login, salt + ':' + hash.toString('hex'));
+        const added = atomic(() => {
+          const result = db.prepare('INSERT INTO members(id,login,password_hash) VALUES(?,?,?) ON CONFLICT(login) DO NOTHING')
+            .run(member.id, login, salt + ':' + hash.toString('hex'));
+          if (result.changes) db.prepare(recordCreated).run(member.id);
+          return result;
+        });
         if (!added.changes) return res.status(409).json({error:'Ten login jest już zajęty.'});
-      } else if (!member || !timingSafeEqual(hash, Buffer.from(member.password_hash.split(':')[1], 'hex'))) {
+      } else if (!member?.password_hash || blocked(member.id) || !timingSafeEqual(hash, Buffer.from(member.password_hash.split(':')[1], 'hex'))) {
         return res.status(401).json({error:'Sprawdź login i hasło.'});
       }
+      // Re-read after the asynchronous scrypt operation in case an admin changed the account.
+      if (action === 'login' && (blocked(member.id) || db.prepare('SELECT password_hash FROM members WHERE id=?').get(member.id)?.password_hash !== member.password_hash))
+        return res.status(401).json({error:'Sprawdź login i hasło.'});
+      db.prepare(recordLogin).run(member.id);
       const token = randomBytes(32).toString('hex');
       const lifetime = 8 * 60 * 60 * 1000;
       db.prepare('DELETE FROM sessions WHERE expires<=? OR token=?').run(Date.now(), sessionKey(req));
@@ -67,6 +102,23 @@ export function clubRouter() {
         path:'/api/club', maxAge:lifetime }).json(snapshot(member));
     });
   }
+  app.post('/reset-password', throttle, async (req,res) => {
+    const {token,password} = req.body ?? {};
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !validPassword(password))
+      return res.status(400).json({error:'Sprawdź kod i nowe hasło (8–128 znaków).'});
+    const salt = randomBytes(16).toString('hex');
+    const hash = await derive(password,salt,64);
+    const changed = atomic(() => {
+      const match = db.prepare(findReset).get(digest(token),Date.now());
+      if (!match) return false;
+      db.prepare('UPDATE members SET password_hash=? WHERE id=?').run(salt+':'+hash.toString('hex'),match.member_id);
+      db.prepare(consumeReset).run(match.member_id);
+      db.prepare('DELETE FROM sessions WHERE member_id=?').run(match.member_id);
+      return true;
+    });
+    if (!changed) return res.status(400).json({error:'Kod jest nieprawidłowy lub wygasł.'});
+    res.sendStatus(204);
+  });
   app.post('/logout', (req,res) => {
     db.prepare('DELETE FROM sessions WHERE token=?').run(sessionKey(req));
     res.clearCookie('club_session',{path:'/api/club'}).sendStatus(204);
@@ -74,7 +126,7 @@ export function clubRouter() {
   app.use((req,res,next) => {
     req.member = db.prepare('SELECT m.id,m.login,m.role FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?')
       .get(sessionKey(req),Date.now());
-    if (!req.member) return res.status(401).json({error:'Zaloguj się do budżetu koła.'});
+    if (!req.member || blocked(req.member.id)) return res.status(401).json({error:'Zaloguj się do budżetu koła.'});
     next();
   });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
@@ -91,12 +143,43 @@ export function clubRouter() {
     let change;
     try { change = departmentChange(req.body,req.params.id); }
     catch (error) { return res.status(400).json({error:error.message}); }
-    if (!db.prepare(change.sql).run(...change.params).changes)
-      return res.status(409).json({error:change.conflict});
+    const changed = atomic(() => {
+      const result = db.prepare(change.sql).run(...change.params).changes;
+      if (result) audit(req.member.id,null,'department_change',{id:req.params.id ?? null,name:req.body.name ?? null,budgetCents:req.body.budgetCents});
+      return result;
+    });
+    if (!changed) return res.status(409).json({error:change.conflict});
     res.status(req.params.id ? 200 : 201).json(snapshot(req.member));
   }
   app.post('/departments',saveDepartment);
   app.post('/departments/:id',saveDepartment);
+  app.post('/users/:id/status', (req,res) => {
+    if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    const id = req.params.id, value = req.body?.blocked;
+    if (id === req.member.id || typeof value !== 'boolean' || !db.prepare('SELECT id FROM members WHERE id=?').get(id))
+      return res.status(400).json({error:'Nie można zmienić statusu tego konta.'});
+    atomic(() => {
+      db.prepare(changeBlocked).run(id,Number(value));
+      if (value) {
+        db.prepare('DELETE FROM sessions WHERE member_id=?').run(id);
+        db.prepare(consumeReset).run(id);
+      }
+      audit(req.member.id,id,value?'account_blocked':'account_unblocked',{});
+    });
+    res.json(snapshot(req.member));
+  });
+  app.post('/users/:id/reset', (req,res) => {
+    if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    const id = req.params.id;
+    if (!db.prepare('SELECT id FROM members WHERE id=?').get(id) || blocked(id))
+      return res.status(400).json({error:'Konto nie istnieje lub jest zablokowane.'});
+    const token = randomBytes(32).toString('hex');
+    atomic(() => {
+      db.prepare(issueReset).run(digest(token),id,Date.now()+resetLifetime);
+      audit(req.member.id,id,'password_reset_issued',{});
+    });
+    res.json({token,data:snapshot(req.member)});
+  });
   app.post('/users/:id', (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const { role,departmentId } = req.body ?? {};
@@ -114,6 +197,7 @@ export function clubRouter() {
       if (departmentId === null) db.prepare('DELETE FROM assignments WHERE member_id=?').run(req.params.id);
       else db.prepare('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id')
         .run(req.params.id,departmentId);
+      audit(req.member.id,req.params.id,'user_updated',{role,departmentId,profileChanged:Boolean(values),viewBudgets:values ? Boolean(values[5]) : undefined,viewHistory:values ? Boolean(values[6]) : undefined});
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     res.json(snapshot(req.member));

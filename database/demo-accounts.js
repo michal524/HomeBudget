@@ -1,3 +1,4 @@
+import { accountSchema, recordCreated, recordLogin, issueReset, findReset, consumeReset, auditInsert, resetLifetime, validPassword } from './account-security.js';
 import { profileSchema } from './profiles.js';
 import { withDeviceFile } from './device-file.js';
 import { departmentSchema } from './club.js';
@@ -15,7 +16,7 @@ export const demoAccounts = [
 export function currentMember(db) {
   const token = sessionStorage.getItem(sessionKey);
   if (!token) return null;
-  const row = db.exec('SELECT member_id FROM demo_sessions WHERE token=? AND expires>?',[token,Date.now()]);
+  const row = db.exec('SELECT d.member_id FROM demo_sessions d LEFT JOIN account_state s ON s.member_id=d.member_id WHERE d.token=? AND d.expires>? AND COALESCE(s.blocked,0)=0',[token,Date.now()]);
   return row[0]?.values[0][0] ?? null;
 }
 export async function leaveDemo() {
@@ -48,8 +49,10 @@ export function useClubDb(operation) {
     }
     const installProfiles = !has('member_profiles');
     if (installProfiles) db.run(profileSchema);
+    const installSecurity = !has('account_state');
+    if (installSecurity) db.run(accountSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || result.changed };
   }, './instytucja.sqlite');
 }
 
@@ -88,7 +91,7 @@ export async function enterDemo(login,password,token) {
   const sample = !token && demoAccounts.find(account=>account.login===login.toLowerCase());
   if ((!sample && !/^[\p{L}\p{N}_.-]{3,48}$/u.test(login)) || password.length < 8 || password.length > 128)
     throw new Error('Login musi mieć 3–48 znaków, a hasło 8–128 znaków.');
-  let id;
+  let id, verifiedHash;
   if (token) {
     const salt = crypto.randomUUID();
     const hash = await hashPassword(password,salt);
@@ -97,6 +100,7 @@ export async function enterDemo(login,password,token) {
       if (db.exec('SELECT id FROM members WHERE login=?',[login]).length) throw new Error('Login jest już zajęty.');
       const member = crypto.randomUUID();
       db.run('INSERT INTO members(id,login,password_hash) VALUES(?,?,?)',[member,login,salt+':'+hash]);
+      db.run(recordCreated,[member]);
       db.run('INSERT INTO assignments VALUES(?,?)',[member,department]);
       db.run('UPDATE invitations SET used_by=? WHERE token=?',[member,token]);
       return {value:member,changed:true};
@@ -106,12 +110,50 @@ export async function enterDemo(login,password,token) {
     const [salt,expected] = (record?.[1] || ':').split(':');
     if (await hashPassword(password,salt) !== expected || !record) throw new Error('Sprawdź login i hasło.');
     id = record[0];
+    verifiedHash = record[1];
   }
   const session = crypto.randomUUID();
   await useClubDb(db=>{
+    if (db.exec('SELECT member_id FROM account_state WHERE member_id=? AND blocked=1',[id]).length ||
+        (verifiedHash && db.exec('SELECT password_hash FROM members WHERE id=?',[id])[0]?.values[0][0] !== verifiedHash))
+      throw new Error('Sprawdź login i hasło.');
+    db.run(recordLogin,[id]);
     db.run('DELETE FROM demo_sessions WHERE expires<=? OR token=?',[Date.now(),sessionStorage.getItem(sessionKey) || '']);
     db.run('INSERT INTO demo_sessions VALUES(?,?,?)',[session,id,Date.now()+8*60*60*1000]);
     return {changed:true};
   });
   sessionStorage.setItem(sessionKey,session);
+}
+
+async function digestToken(token) {
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function issueDemoReset(id) {
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+  const digest = await digestToken(token);
+  return useClubDb(db=>{
+    const actor = currentMember(db);
+    if (!actor || !db.exec("SELECT id FROM members WHERE id=? AND role='admin'",[actor]).length ||
+        !db.exec('SELECT id FROM members WHERE id=?',[id]).length ||
+        db.exec('SELECT member_id FROM account_state WHERE member_id=? AND blocked=1',[id]).length)
+      throw new Error('Konto nie istnieje, jest zablokowane lub brakuje uprawnień.');
+    db.run(issueReset,[digest,id,Date.now()+resetLifetime]);
+    db.run(auditInsert,[actor,id,'password_reset_issued','{}']);
+    return {value:token,changed:true};
+  });
+}
+export async function resetDemoPassword(token,password) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || !validPassword(password))
+    throw new Error('Sprawdź kod i nowe hasło (8–128 znaków).');
+  const digest = await digestToken(token), salt = crypto.randomUUID();
+  const hash = await hashPassword(password,salt);
+  return useClubDb(db=>{
+    const id = db.exec(findReset,[digest,Date.now()])[0]?.values[0][0];
+    if (!id) throw new Error('Kod jest nieprawidłowy lub wygasł.');
+    db.run('UPDATE members SET password_hash=? WHERE id=?',[salt+':'+hash,id]);
+    db.run(consumeReset,[id]);
+    db.run('DELETE FROM demo_sessions WHERE member_id=?',[id]);
+    return {changed:true};
+  });
 }
