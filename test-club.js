@@ -117,5 +117,33 @@ try {
   assert.equal((await request('',undefined,a)).status,401);
   const returned = await account('/login','member1');
   assert.equal((await (await request('',undefined,returned)).json()).requests.length,3);
+  const statusPath = '/users/'+users.find(u=>u.login==='member1').id;
+  assert.equal((await request(statusPath+'/status',{blocked:true},b)).status,403);
+  assert.equal((await request(statusPath+'/status',{blocked:true},admin)).status,200);
+  assert.equal((await request('',undefined,returned)).status,401);
+  assert.equal((await request('/login',{login:'member1',password:'test-password'})).status,401);
+  assert.equal((await request(statusPath+'/status',{blocked:false},admin)).status,200);
+  assert.equal((await request('',undefined,returned)).status,401);
+  assert.equal((await request(statusPath+'/reset',{},b)).status,403);
+  const reset = await (await request(statusPath+'/reset',{},admin)).json();
+  assert.match(reset.token,/^[a-f0-9]{64}$/);
+  assert.equal((await request('/reset-password',{token:reset.token,password:'new-password-123'})).status,204);
+  assert.equal((await request('/reset-password',{token:reset.token,password:'new-password-456'})).status,400);
+  assert.equal((await request('/login',{login:'member1',password:'test-password'})).status,401);
+  const freshLogin = await request('/login',{login:'member1',password:'new-password-123'});
+  assert.equal(freshLogin.status,200);
+  const adminData = await (await request('',undefined,admin)).json();
+  assert.ok(adminData.audit.some(row=>row.action==='account_blocked'));
+  assert.ok(adminData.audit.some(row=>row.action==='password_reset_issued'));
+  assert.ok(!JSON.stringify(adminData.audit).includes(reset.token));
+  assert.ok(adminData.users.find(u=>u.login==='member1').last_login);
+  assert.equal((await (await request('',undefined,b)).json()).audit,undefined);
+  let limited=false;
+  for(let i=0;i<21;i++){
+    const response=await request('/login',{login:'x',password:'x'});
+    if(response.status===429){assert.ok(response.headers.get('retry-after'));limited=true;break;}
+    assert.equal(response.status,400);
+  }
+  assert.ok(limited,'Logowanie musi mieć limit prób');
   console.log('OK: przypisanie wydziału, izolacja, uprawnienia, obie decyzje, saldo i sesje.');
 } finally { await new Promise(resolve=>server.close(resolve)); router.closeDatabase(); rmSync(directory,{recursive:true}); }

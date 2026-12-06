@@ -21,7 +21,7 @@ export function Invitations({ departments }) {
     <p role="status">{message}</p></section>;
 }
 
-export function DemoEntry({ token, signedIn, cancel }) {
+export function DemoEntry({ token, signedIn, cancel, recover, notice }) {
   const [department,setDepartment] = useState('');
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
@@ -48,5 +48,6 @@ export function DemoEntry({ token, signedIn, cancel }) {
     {!token && <details><summary>Dane do testowania</summary>
       <ul>{demoAccounts.map(account=><li key={account.id}>{account.label}<strong>{account.login}</strong></li>)}</ul>
       <p>Hasło kont testowych: <strong>BudzetDemo1</strong></p></details>}
-    <p role="status">{message}</p>{token && <button className="secondary" onClick={cancel}>Zamknij zaproszenie</button>}</section>;
+    {!token && <button className="secondary" onClick={recover}>Nie pamiętam hasła</button>}
+    <p role="status">{message || notice}</p>{token && <button className="secondary" onClick={cancel}>Zamknij zaproszenie</button>}</section>;
 }

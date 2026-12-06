@@ -6,8 +6,8 @@ export const profileSchema = `CREATE TABLE IF NOT EXISTS member_profiles (
 ) STRICT`;
 
 export const directoryQuery = `SELECT m.id,m.login,m.role,a.department_id,p.first_name,p.last_name,
-  p.email,p.job_title,p.view_budgets,p.view_history FROM members m
-  LEFT JOIN assignments a ON a.member_id=m.id LEFT JOIN member_profiles p ON p.member_id=m.id ORDER BY m.login`;
+  p.email,p.job_title,p.view_budgets,p.view_history,COALESCE(s.blocked,0) blocked,s.created_at,s.last_login FROM members m
+  LEFT JOIN assignments a ON a.member_id=m.id LEFT JOIN member_profiles p ON p.member_id=m.id LEFT JOIN account_state s ON s.member_id=m.id ORDER BY m.login`;
 
 export const saveProfile = `INSERT INTO member_profiles(member_id,first_name,last_name,email,job_title,view_budgets,view_history)
   VALUES(?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,
