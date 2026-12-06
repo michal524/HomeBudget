@@ -1,3 +1,4 @@
+import { permissionSchema } from './permissions.js';
 import { accountSchema, recordCreated, recordLogin, issueReset, findReset, consumeReset, auditInsert, resetLifetime, validPassword } from './account-security.js';
 import { profileSchema } from './profiles.js';
 import { withDeviceFile } from './device-file.js';
@@ -51,8 +52,10 @@ export function useClubDb(operation) {
     if (installProfiles) db.run(profileSchema);
     const installSecurity = !has('account_state');
     if (installSecurity) db.run(accountSchema);
+    const installPermissions = !has('member_permissions');
+    if (installPermissions) db.run(permissionSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || result.changed };
   }, './instytucja.sqlite');
 }
 

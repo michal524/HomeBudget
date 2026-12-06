@@ -51,6 +51,7 @@ export const decisionHistory = `SELECT e.id,e.department_id,d.name department,e.
   FROM expenses e JOIN departments d ON d.id=e.department_id
   JOIN members employee ON employee.id=e.member_id LEFT JOIN members reviewer ON reviewer.id=e.decided_by
   WHERE e.status IN ('approved','rejected') ORDER BY e.decided_at DESC,e.rowid DESC`;
+export const departmentHistory = decisionHistory.replace("WHERE e.status IN", "WHERE e.department_id=? AND e.status IN");
 export const employeeExpenses = `SELECT e.*,d.name department FROM expenses e JOIN departments d ON d.id=e.department_id
   WHERE member_id=? ORDER BY e.created_at DESC,e.rowid DESC`;
 export const pendingQueue = `SELECT e.id,e.purpose,e.cents,d.name department,m.login employee,

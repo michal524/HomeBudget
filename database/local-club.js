@@ -1,15 +1,23 @@
+import { permissionQuery, permissionValues, savePermissions, effectivePermissions } from './permissions.js';
 import { changeBlocked, auditInsert, auditQuery, consumeReset } from './account-security.js';
 import { directoryQuery, profileValues, saveProfile } from './profiles.js';
 import { useClubDb, currentMember, demoAccounts } from './demo-accounts.js';
-import { departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
+import { departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, departmentHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './club.js';
 
 export function localClub(input) {
   return useClubDb(db => {
     const id = currentMember(db);
-    if (!id) return {value:null};
+    if (!id) { if(input) throw new Error('Zaloguj się ponownie.'); return {value:null}; }
     const profile = db.exec('SELECT m.login,a.department_id,m.role FROM members m LEFT JOIN assignments a ON a.member_id=m.id WHERE m.id=?',[id])[0]?.values[0];
     if (!profile) throw new Error('Nie znaleziono konta w tej przeglądarce.');
     const [login, departmentId, role] = profile;
+    function rows(query, params = []) {
+      const result = [];
+      db.each(query,params,row=>result.push(row));
+      return result;
+    }
+    const own = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
+    const permissions = effectivePermissions(role,departmentId,own,rows(permissionQuery,[id])[0]);
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     if (input?.accountStatus) {
       const {id:target,blocked} = input.accountStatus;
@@ -34,36 +42,35 @@ export function localClub(input) {
           (edit.departmentId !== null && !db.exec('SELECT id FROM departments WHERE id=?',[edit.departmentId]).length) ||
           !db.exec('SELECT id FROM members WHERE id=?',[edit.id]).length)
         throw new Error('Sprawdź konto, rolę i wydział.');
+      const grants = edit.permissions === undefined ? null : permissionValues(edit.id,edit.permissions);
       db.run('UPDATE members SET role=? WHERE id=?',[edit.role,edit.id]);
       if (edit.profile !== undefined) db.run(saveProfile,profileValues(edit.id,edit.profile));
+      if (grants) db.run(savePermissions,grants);
       if (edit.departmentId === null) db.run('DELETE FROM assignments WHERE member_id=?',[edit.id]);
       else db.run('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id',
         [edit.id,edit.departmentId]);
-      audit(edit.id,'user_updated',{role:edit.role,departmentId:edit.departmentId,profileChanged:Boolean(edit.profile),viewBudgets:edit.profile?.view_budgets,viewHistory:edit.profile?.view_history});
+      audit(edit.id,'user_updated',{role:edit.role,departmentId:edit.departmentId,profileChanged:Boolean(edit.profile),viewBudgets:edit.profile?.view_budgets,viewHistory:edit.profile?.view_history,permissions:grants ? edit.permissions : undefined});
     } else if (input?.decision) {
       const params = decisionParams(input,id,input.decision);
-      if (role !== 'treasurer' || !params) throw new Error('Sprawdź decyzję i uzasadnienie.');
+      if (!permissions.decide_expenses || !params) throw new Error('Sprawdź decyzję i uzasadnienie.');
       db.run(decideExpense,params);
       if (!db.getRowsModified()) throw new Error('Decyzja została już zapisana lub brakuje środków.');
     } else if (input) {
-      if (role !== 'member' || !departmentId || !validRequest(input)) throw new Error('Sprawdź dane zgłoszenia.');
+      if (!permissions.submit_expenses || !validRequest(input)) throw new Error('Sprawdź dane zgłoszenia.');
       db.run(addExpense,[crypto.randomUUID(),departmentId,id,input.purpose.trim(),input.cents]);
     }
-    function rows(query, params = []) {
-      const result = [];
-      db.each(query,params,row=>result.push(row));
-      return result;
-    }
-    const own = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
-    return { value: {login,role,id,own,
-      department:rows(departmentQuery,[departmentId])[0],requests:rows(employeeExpenses,[id]),
+    const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
+    const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
+    const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
+    return { value: {login,role,id,own:updatedOwn,permissions:updatedPermissions,
+      department:rows(departmentQuery,[updatedDept ?? null])[0],requests:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
         .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login})) : [],
       audit:role === 'admin' ? rows(auditQuery) : undefined,
-      budgets:role === 'treasurer' || own?.view_budgets ? rows(allBudgets) : undefined,
-      history:role === 'treasurer' || own?.view_history ? rows(decisionHistory) : undefined,
-      queue:role === 'treasurer' ? rows(pendingQueue) : [],
+      budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
+      history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,
+      queue:updatedPermissions.decide_expenses ? rows(pendingQueue) : undefined,
       legacy:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])},
       changed:Boolean(input) };
   });

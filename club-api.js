@@ -1,3 +1,4 @@
+import { permissionSchema, permissionQuery, permissionValues, savePermissions, effectivePermissions } from './database/permissions.js';
 import { accountSchema, recordCreated, recordLogin, changeBlocked, auditInsert, auditQuery, issueReset, findReset, consumeReset, resetLifetime, validPassword } from './database/account-security.js';
 import { directoryQuery, profileSchema, profileValues, saveProfile } from './database/profiles.js';
 import express from 'express';
@@ -5,14 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
+import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, departmentHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
 
 const derive = promisify(scrypt);
 export function clubRouter() {
   const directory = new URL('./.club-data/', import.meta.url);
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
-  db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema);
+  db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -58,9 +59,13 @@ export function clubRouter() {
       requests:db.prepare(employeeExpenses).all(member.id),
       legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
     result.own = db.prepare('SELECT * FROM member_profiles WHERE member_id=?').get(member.id);
-    if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
-    if (role === 'treasurer' || result.own?.view_budgets) result.budgets = db.prepare(allBudgets).all();
-    if (role === 'treasurer' || result.own?.view_history) result.history = db.prepare(decisionHistory).all();
+    const permissions = effectivePermissions(role,dept?.department_id,result.own,db.prepare(permissionQuery).get(member.id));
+    result.permissions = permissions;
+    if (permissions.decide_expenses) result.queue = db.prepare(pendingQueue).all();
+    if (permissions.budgets === 'all') result.budgets = db.prepare(allBudgets).all();
+    else if (permissions.budgets === 'department') result.budgets = db.prepare(departmentQuery).all(dept.department_id);
+    if (permissions.history === 'all') result.history = db.prepare(decisionHistory).all();
+    else if (permissions.history === 'department') result.history = db.prepare(departmentHistory).all(dept.department_id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
       result.users = db.prepare(directoryQuery).all();
@@ -134,6 +139,7 @@ export function clubRouter() {
     const input = req.body;
     const assigned = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(req.member.id);
     if (req.member.role !== 'member' || !assigned) return res.status(403).json({error:'Wymagane przypisanie pracownika do wydziału.'});
+    if (db.prepare(permissionQuery).get(req.member.id)?.submit_expenses === 0) return res.status(403).json({error:'Nie masz uprawnienia do zgłaszania wydatków.'});
     if (!validRequest(input)) return res.status(400).json({error:'Sprawdź kwotę i cel zakupu.'});
     db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
     res.status(201).json(snapshot(req.member));
@@ -187,23 +193,28 @@ export function clubRouter() {
     if (!target || (req.params.id === req.member.id && role !== 'admin') || !['member','treasurer','admin'].includes(role) ||
         (departmentId !== null && (typeof departmentId !== 'string' || !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))))
       return res.status(400).json({error:'Wybierz konto, rolę i wydział.'});
-    let values;
-    try { if (req.body.profile !== undefined) values = profileValues(req.params.id,req.body.profile); }
+    let values, grants;
+    try {
+      if (req.body.profile !== undefined) values = profileValues(req.params.id,req.body.profile);
+      if (req.body.permissions !== undefined) grants = permissionValues(req.params.id,req.body.permissions);
+    }
     catch (error) { return res.status(400).json({error:error.message}); }
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare('UPDATE members SET role=? WHERE id=?').run(role,req.params.id);
       if (values) db.prepare(saveProfile).run(...values);
+      if (grants) db.prepare(savePermissions).run(...grants);
       if (departmentId === null) db.prepare('DELETE FROM assignments WHERE member_id=?').run(req.params.id);
       else db.prepare('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id')
         .run(req.params.id,departmentId);
-      audit(req.member.id,req.params.id,'user_updated',{role,departmentId,profileChanged:Boolean(values),viewBudgets:values ? Boolean(values[5]) : undefined,viewHistory:values ? Boolean(values[6]) : undefined});
+      audit(req.member.id,req.params.id,'user_updated',{role,departmentId,profileChanged:Boolean(values),viewBudgets:values ? Boolean(values[5]) : undefined,viewHistory:values ? Boolean(values[6]) : undefined,permissions:grants ? req.body.permissions : undefined});
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     res.json(snapshot(req.member));
   });
   app.post('/requests/:id/decision', (req,res) => {
     if (req.member.role !== 'treasurer') return res.status(403).json({error:'Wymagane konto skarbnika.'});
+    if (db.prepare(permissionQuery).get(req.member.id)?.decide_expenses === 0) return res.status(403).json({error:'Nie masz uprawnienia do podejmowania decyzji.'});
     const params = decisionParams(req.body, req.member.id, req.params.id);
     if (!params) return res.status(400).json({error:'Odrzucenie wymaga podania powodu (do 255 znaków).'});
     if (!db.prepare(decideExpense).run(...params).changes)

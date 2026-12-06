@@ -108,3 +108,6 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .reset-code input { width:100%; font-family:monospace }
 .admin-audit { grid-column:1/-1 }
 .admin-audit small { overflow-wrap:anywhere }
+
+.permissions .scope-label { display:grid; gap:4px; align-items:start }
+.permissions .scope-label select { width:100% }
