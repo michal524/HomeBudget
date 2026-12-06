@@ -80,10 +80,10 @@ function Budget({ data, save }) {
     {[['Dostępne środki',dept.budget_cents-dept.spent],['Budżet wydziału',dept.budget_cents],
       ['Zatwierdzone wydatki',dept.spent],['Oczekuje na decyzję',dept.pending]].map(([label,amount])=>
       <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
-    <section className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
+    {data.permissions?.submit_expenses ? <section className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
       <label>Cel zakupu<input name="purpose" placeholder="np. materiały do pracowni" required maxLength="255"/></label>
       <label>Kwota (zł)<input name="amount" type="number" step=".01" min=".01" max="999999999.99" required/></label>
-      <button disabled={busy}>Wyślij zgłoszenie</button></form><p role="status">{message}</p></section></> :
+      <button disabled={busy}>Wyślij zgłoszenie</button></form><p role="status">{message}</p></section> : <p role="status">Nie masz uprawnienia do zgłaszania wydatków. Możesz nadal przeglądać swoje zgłoszenia.</p>}</> :
     <p>Administrator musi przypisać Twoje konto do wydziału. Po przypisaniu odśwież stronę.</p>}
     <section><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
       <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]}</small>
@@ -148,14 +148,14 @@ function Treasury({ data, decide }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <><BudgetChart budgets={data.budgets}/><section><h2>Zgłoszenia do decyzji</h2>
+  return <><BudgetChart budgets={data.budgets}/>{data.permissions?.decide_expenses ? <section><h2>Zgłoszenia do decyzji</h2>
     {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
     {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
       <button value="approved" disabled={busy || row.cents > row.available}>Zatwierdź</button>
       <button className="secondary" value="rejected" disabled={busy}>Odrzuć</button></form></section>)}
-    <p role="status">{message}</p></section><TreasuryReport budgets={data.budgets} history={data.history}/></>;
+    <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history}/></>;
 }
 
 const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator'};
@@ -174,7 +174,7 @@ function Users({ data, update, changeStatus, reset }) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
-    try { await update(user.id,{departmentId:values.departmentId || null,role:values.role || user.role,profile:{first_name:values.first_name,last_name:values.last_name,email:values.email,job_title:values.job_title,view_budgets:values.view_budgets === 'on',view_history:values.view_history === 'on'}}); setEditing(null); setMessage('Zapisano zmiany dla konta '+user.login+'.'); }
+    try { await update(user.id,{departmentId:values.departmentId || null,role:values.role || user.role,profile:{first_name:values.first_name,last_name:values.last_name,email:values.email,job_title:values.job_title,view_budgets:values.budgetScope === 'all',view_history:values.historyScope === 'all'},permissions:{department_budgets:values.budgetScope === 'department',department_history:values.historyScope === 'department',submit_expenses:values.submit_expenses === 'on',decide_expenses:values.decide_expenses === 'on'}}); setEditing(null); setMessage('Zapisano zmiany dla konta '+user.login+'.'); }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
@@ -206,10 +206,14 @@ function Users({ data, update, changeStatus, reset }) {
           {data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label>Rola<select aria-label="Rola" name="role" disabled={user.id===data.id} defaultValue={user.role}>
           {Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        <fieldset className="permissions"><legend>Dodatkowe uprawnienia do podglądu</legend>
-          <label><input type="checkbox" name="view_budgets" defaultChecked={Boolean(user.view_budgets)}/>Budżety wszystkich wydziałów</label>
-          <label><input type="checkbox" name="view_history" defaultChecked={Boolean(user.view_history)}/>Historia decyzji wszystkich wydziałów</label>
-          <small>Skarbnik ma dostęp do obu raportów z racji pełnionej roli.</small>
+        <fieldset className="permissions"><legend>Indywidualne uprawnienia</legend>
+          <label className="scope-label">Zakres raportu budżetów<select name="budgetScope" defaultValue={user.view_budgets?'all':user.department_budgets?'department':'none'}>
+            <option value="none">Brak dodatkowego raportu</option><option value="department">Tylko własny wydział</option><option value="all">Wszystkie wydziały</option></select></label>
+          <label className="scope-label">Zakres historii decyzji<select name="historyScope" defaultValue={user.view_history?'all':user.department_history?'department':'none'}>
+            <option value="none">Brak dodatkowego raportu</option><option value="department">Tylko własny wydział</option><option value="all">Wszystkie wydziały</option></select></label>
+          <label><input type="checkbox" name="submit_expenses" defaultChecked={user.submit_expenses!==0}/>Zgłaszanie wydatków (pracownik)</label>
+          <label><input type="checkbox" name="decide_expenses" defaultChecked={user.decide_expenses!==0}/>Podejmowanie decyzji (skarbnik)</label>
+          <small>Uprawnienia do operacji obowiązują tylko dla wskazanej roli. Skarbnik zawsze widzi oba raporty; można wyłączyć podejmowanie decyzji. Pracownik zachowuje podgląd własnych zgłoszeń i podstawowych danych swojego wydziału.</small>
         </fieldset>
         <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
       </form>}</li>)}</ul>
