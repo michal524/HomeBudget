@@ -3,14 +3,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { schema, eventsQuery, requestsQuery, insertRequest, validRequest } from './database/club.js';
+import { schema, departmentSchema, departmentQuery, employeeExpenses, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
 
 const derive = promisify(scrypt);
 export function clubRouter() {
   const directory = new URL('./.club-data/', import.meta.url);
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
-  db.exec(schema);
+  db.exec(schema + departmentSchema);
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -25,8 +25,17 @@ export function clubRouter() {
     return digest(value?.[1] || '');
   }
   function snapshot(member) {
-    return { login: member.login, events: db.prepare(eventsQuery).all(),
-      requests: db.prepare(requestsQuery).all(member.id) };
+    const {role} = db.prepare('SELECT role FROM members WHERE id=?').get(member.id);
+    const dept = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(member.id);
+    const result = { login:member.login,role,department:dept ? db.prepare(departmentQuery).get(dept.department_id) : null,
+      requests:db.prepare(employeeExpenses).all(member.id),
+      legacy:db.prepare('SELECT purpose,cents,status FROM requests WHERE member_id=?').all(member.id) };
+    if (role === 'treasurer') result.queue = db.prepare(pendingQueue).all();
+    if (role === 'admin') {
+      result.departments = db.prepare('SELECT id,name FROM departments ORDER BY name').all();
+      result.users = db.prepare('SELECT m.id,m.login,m.role,a.department_id FROM members m LEFT JOIN assignments a ON a.member_id=m.id ORDER BY m.login').all();
+    }
+    return result;
   }
   for (const action of ['register', 'login']) {
     app.post('/' + action, async (req, res) => {
@@ -59,7 +68,7 @@ export function clubRouter() {
     res.clearCookie('club_session',{path:'/api/club'}).sendStatus(204);
   });
   app.use((req,res,next) => {
-    req.member = db.prepare('SELECT m.id,m.login FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?')
+    req.member = db.prepare('SELECT m.id,m.login,m.role FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?')
       .get(sessionKey(req),Date.now());
     if (!req.member) return res.status(401).json({error:'Zaloguj się do budżetu koła.'});
     next();
@@ -67,10 +76,36 @@ export function clubRouter() {
   app.get('/', (req,res) => res.json(snapshot(req.member)));
   app.post('/requests', (req,res) => {
     const input = req.body;
-    if (!validRequest(input) || !db.prepare('SELECT id FROM events WHERE id=?').get(input.eventId))
-      return res.status(400).json({error:'Sprawdź wydarzenie, kwotę i cel zakupu.'});
-    db.prepare(insertRequest).run(randomUUID(),input.eventId,req.member.id,input.purpose.trim(),input.cents);
+    const assigned = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(req.member.id);
+    if (req.member.role !== 'member' || !assigned) return res.status(403).json({error:'Wymagane przypisanie pracownika do wydziału.'});
+    if (!validRequest(input)) return res.status(400).json({error:'Sprawdź kwotę i cel zakupu.'});
+    db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
     res.status(201).json(snapshot(req.member));
   });
+  app.post('/users/:id', (req,res) => {
+    if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    const { role,departmentId } = req.body ?? {};
+    const target = db.prepare('SELECT role FROM members WHERE id=?').get(req.params.id);
+    if (!target || target.role === 'admin' || !['member','treasurer'].includes(role) ||
+        !db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))
+      return res.status(400).json({error:'Wybierz konto, rolę i wydział.'});
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE members SET role=? WHERE id=?').run(role,req.params.id);
+      db.prepare('INSERT INTO assignments VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET department_id=excluded.department_id')
+        .run(req.params.id,departmentId);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    res.json(snapshot(req.member));
+  });
+  app.post('/requests/:id/decision', (req,res) => {
+    if (req.member.role !== 'treasurer') return res.status(403).json({error:'Wymagane konto skarbnika.'});
+    const params = decisionParams(req.body, req.member.id, req.params.id);
+    if (!params) return res.status(400).json({error:'Odrzucenie wymaga podania powodu (do 255 znaków).'});
+    if (!db.prepare(decideExpense).run(...params).changes)
+      return res.status(409).json({error:'Zgłoszenie jest rozstrzygnięte, niedostępne lub brakuje środków.'});
+    res.json(snapshot(req.member));
+  });
+  app.closeDatabase = () => db.close();
   return app;
 }

@@ -1,18 +1,23 @@
-# Budżet koła naukowego
+# Budżet wydziałów
 
-**[Otwórz budżet organizacji](https://michal524.github.io/HomeBudget/)**
+**[Otwórz demo pracownika i skarbnika](https://michal524.github.io/HomeBudget/)**
 
-Członek koła wybiera wydarzenie, podaje cel i kwotę zakupu, a następnie wysyła zgłoszenie. Panel pokazuje budżet wydarzenia, wydatki zatwierdzone, dostępną kwotę i sumę oczekujących zgłoszeń. Zgłoszenie na 150 zł przy budżecie 1 000 zł pozostawia dostępne 1 000 zł do chwili zatwierdzenia.
+Przykład obejmuje jedną instytucję i dwa wydziały. W publicznym demo Anna z Wydziału Informatyki zgłasza zakup za 350 zł. Przełącz widok na skarbnika, aby zobaczyć kwotę pozostałą po decyzji, zatwierdzić zgłoszenie albo odrzucić je z uzasadnieniem. Po zatwierdzeniu wróć do widoku Anny. Przy początkowym budżecie 2 000 zł dostępne środki wynoszą 1 650 zł.
 
-## Pokaz w przeglądarce
+GitHub Pages zapisuje demo w SQLite na urządzeniu. Wcześniejsze zgłoszenia koła są widoczne w historii, a [budżet osobisty](https://michal524.github.io/HomeBudget/osobisty.html) nadal ma własną bazę.
 
-GitHub Pages uruchamia lokalne demo członka koła z dwoma przykładowymi wydarzeniami. Baza SQLite jest zapisywana w tym profilu przeglądarki. [Poprzedni budżet osobisty](https://michal524.github.io/HomeBudget/osobisty.html) korzysta z osobnego pliku i zachowuje dotychczasowe transakcje.
+## Konta instytucji na wspólnym serwerze
 
-## Wspólny budżet i konta
+1. Uruchom aplikację poleceniami `npm ci` i `npm start` (Node.js 24+), albo [utwórz Codespace](https://codespaces.new/michal524/HomeBudget) i otwórz port 3000.
+2. Zarejestruj konto przeznaczone dla administratora. W terminalu tej instancji wykonaj raz `node first-admin.js LOGIN`, wpisując własny sprawdzony login. Odśwież stronę. Polecenie działa tylko do utworzenia pierwszego administratora.
+3. Po rejestracji pracownika i skarbnika administrator wybiera wydział i rolę na ich kontach. Użytkownik odświeża stronę po przypisaniu. Pracownik zgłasza wydatek we własnym wydziale. Skarbnik widzi oczekujące wydatki całej instytucji.
+4. Pracownik widzi decyzję po odświeżeniu panelu. Odrzucenie wymaga uzasadnienia. Serwer sprawdza dostępne środki i przyjmuje tylko jedną decyzję dla danego zgłoszenia.
 
-Uruchom aplikację poleceniami `npm ci` i `npm start` (Node.js 24+), albo [utwórz Codespace](https://codespaces.new/michal524/HomeBudget) i otwórz port 3000. Wybierz **Załóż konto**, aby utworzyć konto członka. Użytkownicy tej samej instancji widzą wspólne sumy dla wydarzeń oraz listę własnych zgłoszeń. Dane organizacji zapisują się w pliku `.club-data/budget.sqlite` na serwerze. Każdy nowy Codespace to osobna instancja.
+Dane serwerowe są w `.club-data/budget.sqlite`. Wszystkie osoby muszą korzystać z tej samej instancji. Test ról i rozliczenia wydatków: `node test-club.js`.
 
-Panel decyzji skarbnika oraz zarządzanie kontami przez administratora są planowanymi kolejnymi etapami. Test kont i dostępu uruchamia polecenie `node test-club.js`.
+## API dla panelu skarbnika
+
+Zalogowany skarbnik pobiera kolejkę z pola `queue` odpowiedzi `GET /api/club`. Każdy wpis zawiera identyfikator, pracownika, wydział, cel, kwotę i dostępny budżet w groszach. Decyzję wysyła do `POST /api/club/requests/:id/decision` jako JSON z polem `status` równym `approved` lub `rejected`. Dla odrzucenia wymagane jest też pole `reason`.
 
 ## Archiwalna wersja osobista z MySQL
 

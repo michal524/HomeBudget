@@ -29,7 +29,7 @@ function Account({ signIn }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section className="account"><h2>{register ? 'Nowe konto członka' : 'Logowanie członka'}</h2>
+  return <section className="account"><h2>{register ? 'Nowe konto pracownika' : 'Logowanie pracownika'}</h2>
     <form onSubmit={submit}><label>Login<input autoComplete="username" required minLength="3" maxLength="48" name="login"/></label>
     <label>Hasło<input autoComplete={register ? 'new-password' : 'current-password'} type="password" required minLength="8" maxLength="128" name="password"/></label>
     <button disabled={busy}>{register ? 'Utwórz konto' : 'Zaloguj się'}</button></form>
@@ -38,11 +38,9 @@ function Account({ signIn }) {
 }
 
 function Budget({ data, save }) {
-  const [eventId,setEventId] = useState(data.events[0].id);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
-  const selected = data.events.find(event => event.id === eventId);
-  const requests = data.requests.filter(row => row.event_id === eventId);
+  const dept = data.department;
   async function submit(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -50,37 +48,91 @@ function Budget({ data, save }) {
     if (!purpose) { setMessage('Wpisz cel zakupu.'); return; }
     setBusy(true);
     try {
-      await save({ eventId, purpose, cents:Math.round(form.elements.amount.valueAsNumber * 100) });
+      await save({ purpose,cents:Math.round(form.elements.amount.valueAsNumber * 100) });
       form.reset();
       setMessage('Zgłoszenie zapisane. Oczekuje na decyzję skarbnika.');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <><label className="picker">Wydarzenie<select value={eventId} disabled={busy} onChange={event=>{setEventId(event.target.value);setMessage('');}}>
-    {data.events.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <section className="metrics club-metrics" aria-label="Budżet wydarzenia">
-      {[['Dostępne środki',selected.budget_cents-selected.spent],['Budżet wydarzenia',selected.budget_cents],
-        ['Zatwierdzone wydatki',selected.spent],['Oczekuje na decyzję',selected.pending]].map(([label,amount])=>
-        <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
+  return <>{dept ? <><h2>{dept.name}</h2><section className="metrics club-metrics" aria-label="Budżet wydziału">
+    {[['Dostępne środki',dept.budget_cents-dept.spent],['Budżet wydziału',dept.budget_cents],
+      ['Zatwierdzone wydatki',dept.spent],['Oczekuje na decyzję',dept.pending]].map(([label,amount])=>
+      <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
     <section className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
-      <label>Cel zakupu<input name="purpose" placeholder="np. materiały na warsztaty" required maxLength="255"/></label>
+      <label>Cel zakupu<input name="purpose" placeholder="np. materiały do pracowni" required maxLength="255"/></label>
       <label>Kwota (zł)<input name="amount" type="number" step=".01" min=".01" max="999999999.99" required/></label>
-      <button disabled={busy}>Wyślij zgłoszenie</button></form><p role="status">{message}</p></section>
-    <section><h2>Moje zgłoszenia</h2>{requests.length ? <ul>{requests.map(row=>
-      <li key={row.id}><div><strong>{row.purpose}</strong><small>{statuses[row.status]}</small></div><b>{money(row.cents)}</b></li>)}</ul> :
-      <p>Nie masz jeszcze zgłoszeń dla tego wydarzenia.</p>}</section></>;
+      <button disabled={busy}>Wyślij zgłoszenie</button></form><p role="status">{message}</p></section></> :
+    <p>Administrator musi przypisać Twoje konto do wydziału. Po przypisaniu odśwież stronę.</p>}
+    <section><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
+      <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]}</small>
+      {row.reason && <small>Powód odrzucenia: {row.reason}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
+      <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
+}
+
+function Treasury({ data, decide }) {
+  const [message,setMessage] = useState('');
+  const [busy,setBusy] = useState(false);
+  async function submit(event,row) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const status = event.nativeEvent.submitter?.value;
+    const reason = form.elements.reason.value.trim();
+    if (status === 'rejected' && !reason) { setMessage('Podaj powód odrzucenia.'); return; }
+    setBusy(true);
+    try { await decide(row.id,{status,reason}); setMessage('Zapisano decyzję.'); }
+    catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+  return <section><h2>Zgłoszenia do decyzji</h2>
+    {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
+    {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
+      <p>{row.employee} · {row.department}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
+      <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
+      <button value="approved" disabled={busy || row.cents > row.available}>Zatwierdź</button>
+      <button className="secondary" value="rejected" disabled={busy}>Odrzuć</button></form></section>)}
+    <p role="status">{message}</p></section>;
+}
+
+function Users({ data, update }) {
+  const [message,setMessage] = useState('');
+  async function submit(e,id) {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    try { await update(id,values); setMessage('Zapisano przypisanie.'); }
+    catch (error) { setMessage(error.message); }
+  }
+  return <section><h2>Konta użytkowników</h2>{data.users.map(user=><section key={user.id} className="request-form">
+    <h3>{user.login}</h3>{user.role === 'admin' ? <p>Administrator</p> :
+    <form onSubmit={e=>submit(e,user.id)}><label>Wydział<select name="departmentId" required defaultValue={user.department_id || ''}>
+      <option value="">Wybierz wydział</option>{data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+    <label>Rola<select name="role" defaultValue={user.role}><option value="member">Pracownik</option><option value="treasurer">Skarbnik instytucji</option></select></label>
+    <button>Zapisz przypisanie</button></form>}</section>)}<p role="status">{message}</p></section>;
 }
 
 function Club() {
   const [data,setData] = useState(undefined);
   const [error,setError] = useState('');
+  const [busy,setBusy] = useState(false);
   useEffect(()=>{ (local ? localClub() : api()).then(setData).catch(()=>setError('Nie udało się wczytać budżetu. Odśwież stronę.')); },[]);
   async function save(input) { setData(await (local ? localClub(input) : api('/requests',input))); }
-  return <><header><strong>Budżet koła</strong><span>{local ? 'Demo · zapis na urządzeniu' : data?.login || 'Panel członka'}</span>
+  async function decide(id,input) {
+    setData(await (local ? localClub({...input,decision:id},'treasurer') : api('/requests/'+id+'/decision',input)));
+  }
+  async function switchRole(role) {
+    setBusy(true);
+    try { setData(await localClub(null,role)); } catch { setError('Nie udało się wczytać widoku.'); }
+    finally { setBusy(false); }
+  }
+  return <><header><strong>Budżet wydziałów</strong><span>{local ? 'Demo · zapis na urządzeniu' : data?.login || 'Panel instytucji'}</span>
     {!local && data && <button className="secondary" onClick={async()=>{try {await api('/logout',{});setData(null);} catch {setError('Nie udało się wylogować.');}}}>Wyloguj</button>}</header>
-    <main><p className="period">KOŁO NAUKOWE</p><h1>Budżety wydarzeń</h1>
+    <main><h1>{data?.role === 'admin' ? 'Administracja' : data?.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
+    {local && data && <label className="picker">Widok demonstracyjny<select value={data.role} disabled={busy} onChange={e=>switchRole(e.target.value)}>
+      <option value="member">Anna · pracownik</option><option value="treasurer">Skarbnik instytucji</option></select></label>}
     {error && <p role="alert">{error}</p>}
-    {data ? <Budget data={data} save={save}/> : data === null ? <Account signIn={setData}/> : !error && <p role="status">Wczytywanie budżetu…</p>}
+    {data ? data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
+      data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
+      data === null ? <Account signIn={setData}/> : !error && <p role="status">Wczytywanie budżetu…</p>}
+    {data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
     <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer></main></>;
 }
 createRoot(document.getElementById('root')).render(<Club/>);

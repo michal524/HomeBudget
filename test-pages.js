@@ -26,10 +26,14 @@ try {
   await page.reload();
   await page.getByText('Materiały organizacyjne').waitFor();
   const metrics = page.locator('.club-metrics');
-  assert.match(await metrics.locator('article').first().innerText(), /1\s?000,00/);
+  assert.match(await metrics.locator('article').first().innerText(), /2\s?000,00/);
   assert.match(await metrics.locator('article').last().innerText(), /150,00/);
-  await page.getByLabel('Wydarzenie').selectOption('conference');
-  await page.getByText('Nie masz jeszcze zgłoszeń dla tego wydarzenia.').waitFor();
+  await page.getByLabel('Widok demonstracyjny').selectOption('treasurer');
+  await page.getByRole('button',{name:'Zatwierdź'}).click();
+  await page.getByText('Zapisano decyzję.').waitFor();
+  await page.getByLabel('Widok demonstracyjny').selectOption('member');
+  await page.getByText('Wydział Informatyki · Zatwierdzone').waitFor();
+  assert.match(await metrics.locator('article').first().innerText(),/1\s?850,00/);
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();
   await page.getByText('Wpis sprzed migracji').waitFor();
