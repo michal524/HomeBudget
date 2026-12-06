@@ -88,3 +88,11 @@ footer { border-top:1px solid var(--line); padding-top:18px; font-size:.85rem }
 .treasury-budgets thead { background:#eff3ea; color:var(--sub); font-size:.85rem }
 .history-filters { display:flex; flex-wrap:wrap; gap:16px; margin-block:14px }
 .history-filters label { display:grid; gap:4px; max-width:100% }
+.budget-chart p { color:var(--sub); margin-bottom:18px }
+.budget-chart li { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:14px 0 }
+.budget-track { display:flex; height:18px; border-radius:4px; background:#f0f1eb; overflow:hidden }
+.spent-segment,.budget-values span:first-child::before { background:#235846 }
+.remaining-segment,.budget-values span:last-child::before { background:repeating-linear-gradient(135deg,#b1d0b1 0 4px,#98bb9a 4px 6px) }
+.budget-values { display:flex; flex-wrap:wrap; gap:4px 22px; color:var(--sub); font-size:.86rem }
+.budget-values span::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:2px }
+.budget-values b { color:var(--ink); font-variant-numeric:tabular-nums }

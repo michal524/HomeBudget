@@ -74,6 +74,25 @@ function Budget({ data, save }) {
 
 const decisionDate = new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeStyle:'short'});
 
+function BudgetChart({ budgets }) {
+  const maximum = budgets.reduce((max, row) => Math.max(max, row.budget_cents), 0);
+  return <section className="request-form budget-chart" aria-labelledby="budget-chart-title">
+    <h2 id="budget-chart-title">Wykorzystanie budżetów</h2>
+    <p>Kwota wydana obejmuje zatwierdzone wydatki. Długość całego paska odpowiada budżetowi wydziału.</p>
+    <ul>{budgets.map(row => {
+      const remaining = row.budget_cents - row.spent;
+      const width = cents => maximum ? (100 * cents / maximum) + '%' : '0%';
+      return <li key={row.id}><strong>{row.name}</strong>
+        <div className="budget-track" aria-hidden="true">
+          <span className="spent-segment" style={{width:width(row.spent)}}/>
+          <span className="remaining-segment" style={{width:width(remaining)}}/>
+        </div>
+        <div className="budget-values"><span>Wydano <b>{money(row.spent)}</b></span>
+          <span>Pozostało <b>{money(remaining)}</b></span></div>
+      </li>;
+    })}</ul>
+  </section>;
+}
 function TreasuryReport({ budgets, history }) {
   const [department,setDepartment] = useState('');
   const [status,setStatus] = useState('');
@@ -109,7 +128,7 @@ function Treasury({ data, decide }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <><section><h2>Zgłoszenia do decyzji</h2>
+  return <><BudgetChart budgets={data.budgets}/><section><h2>Zgłoszenia do decyzji</h2>
     {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
     {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>

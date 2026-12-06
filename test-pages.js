@@ -47,8 +47,16 @@ try {
   assert.match(await metrics.locator('article').first().innerText(), /2\s?000,00/);
   assert.match(await metrics.locator('article').last().innerText(), /150,00/);
   await switchAccount('skarbnik@demo');
+  const chart = page.getByRole('region',{name:'Wykorzystanie budżetów'});
+  const itBudget = chart.getByRole('listitem').filter({hasText:'Wydział Informatyki'});
+  await itBudget.waitFor();
+  assert.match(await itBudget.innerText(),/Wydano 0,00/);
+  assert.match(await itBudget.innerText(),/Pozostało 2\s?000,00/);
   await page.getByRole('button',{name:'Zatwierdź'}).click();
   await page.getByText('Zapisano decyzję.').waitFor();
+  assert.match(await itBudget.innerText(),/Wydano 150,00/);
+  assert.match(await itBudget.innerText(),/Pozostało 1\s?850,00/);
+  assert.equal(await itBudget.locator('.spent-segment').evaluate(el=>el.style.width),'5%');
   await switchAccount('pracownik@demo');
   await page.getByText('Wydział Informatyki · Zatwierdzone').waitFor();
   assert.match(await metrics.locator('article').first().innerText(),/1\s?850,00/);
