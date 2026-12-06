@@ -49,9 +49,22 @@ export function snapshotDb(source,destination){
   finally{db.close();}
   checkDb(destination);
 }
+// SQLite's OS-backed exclusive writer reservation is released on process exit,
+// including an abrupt crash. Never remove this database to "unlock" it.
+export function operationLock(file){
+  const guard=new DatabaseSync(file);
+  try{guard.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');}
+  catch(error){
+    guard.close();
+    if(error.errcode===5||error.errcode===6||/database is locked|database table is locked/i.test(error.message))
+      throw new Error('Inna operacja HomeBudget jest w toku. Zamknij pozostałe skrypty i spróbuj ponownie.');
+    throw error;
+  }
+  return ()=>{try{guard.exec('ROLLBACK');}finally{guard.close();}};
+}
 export function controller(root,{remote=upstream,port=3000,openBrowser=true}={}){
   const home=resolve(root),data=join(home,'Dane'),backups=join(home,'Backup'),releases=join(home,'Wersje');
-  const dbPath=join(data,'budget.sqlite'),stateFile=join(home,'state.json'),journalFile=join(home,'pending.json'),lock=join(home,'.operation-lock'),runningFile=join(home,'server.running');
+  const dbPath=join(data,'budget.sqlite'),stateFile=join(home,'state.json'),journalFile=join(home,'pending.json'),legacyLock=join(home,'.operation-lock'),lockDb=join(home,'.operation-lock.sqlite'),runningFile=join(home,'server.running');
   const url='http://127.0.0.1:'+port;
   const readState=()=>{
     ensure(existsSync(stateFile),'Najpierw uruchom Instaluj.bat.');
@@ -83,8 +96,9 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
     return false;
   }
   function serverExited(){
-    if(!existsSync(runningFile))return true;
-    const pid=Number(readFileSync(runningFile,'utf8'));
+    let pid;
+    try{pid=Number(readFileSync(runningFile,'utf8'));}
+    catch(error){if(error.code==='ENOENT')return true;throw error;}
     ensure(Number.isSafeInteger(pid)&&pid>0,'Nieprawidłowa blokada serwera.');
     try{process.kill(pid,0);return false;}catch(error){
       if(error.code!=='ESRCH')return false;
@@ -162,6 +176,14 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       return release;
     }catch(error){rmSync(staging,{recursive:true,force:true});throw error;}
   }
+  function refreshController(s){
+    const source=join(pathFor(s.active),'local','manager.mjs');
+    const destination=join(home,'local','manager.mjs');
+    ensure(existsSync(source),'Brak aktualizatora w aktywnej wersji.');
+    mkdirSync(dirname(destination),{recursive:true});
+    const temp=destination+'.'+nonce()+'.tmp';
+    try{copyFileSync(source,temp);renameSync(temp,destination);}finally{rmSync(temp,{force:true});}
+  }
   async function provision(){
     if(existsSync(stateFile)){console.log('HomeBudget jest już zainstalowany. Użyj Aktualizuj.bat.');return;}
     ensure(!existsSync(dbPath),'Znaleziono istniejącą bazę bez stanu instalacji. Nie zostanie nadpisana.');
@@ -169,9 +191,8 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
     const s={active:release,token:randomBytes(32).toString('hex'),previous:null};
     atomicJson(stateFile,s);
     // Stable launchers outside the checkout; update never overwrites the user's data.
-    mkdirSync(join(home,'local'),{recursive:true});
     const app=pathFor(release);
-    copyFileSync(join(app,'local','manager.mjs'),join(home,'local','manager.mjs'));
+    refreshController(s);
     for(const name of launcherNames)copyFileSync(join(app,name),join(home,name));
     await start(s,{show:true});
     console.log('Instalacja: '+home+'\nZarejestruj własny login, następnie użyj Pierwszy_admin.bat.');
@@ -200,6 +221,9 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       catch(recovery){throw new Error('Aktualizacja nieudana. Automatyczny powrót nie został zakończony: '+recovery.message+'. Użyj Cofnij_aktualizacje.bat.');}
       throw new Error('Aktualizacja nieudana. Przywrócono poprzednią wersję i bazę: '+error.message);
     }
+    // Update the stable controller only after a fully committed application update.
+    // A copy failure must never roll back a successful application/data migration.
+    try{refreshController(next);}catch(error){console.warn('Aplikacja zaktualizowana; odśwież aktualizator ręcznie: '+error.message);}
   }
   function backupNames(){return readdirSync(backups).filter(name=>backupPattern.test(name)).sort().reverse();}
   async function restoreBackup(s,choose,confirm){
@@ -246,13 +270,17 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
   async function run(action,{confirm=async()=>false,choose=async()=>'',login=''}={}){
     ensure(Number(process.versions.node.split('.')[0])>=24,'Wymagany Node.js 24 lub nowszy.');
     for(const dir of [home,data,backups,releases])mkdirSync(dir,{recursive:true});
-    try{mkdirSync(lock);}catch{throw new Error('Inna operacja trwa lub pozostała blokada po awarii. Sprawdź, czy żaden skrypt nie pracuje, zanim usuniesz .operation-lock.');}
+    const releaseLock=operationLock(lockDb);
     try{
+      // An old controller used a directory with no owner information. Do not
+      // guess whether it is stale; require a one-time manual legacy recovery.
+      ensure(!existsSync(legacyLock),'Wykryto blokadę starego aktualizatora. Uruchom ponownie komputer, sprawdź czy nie pracuje żaden stary skrypt i usuń tylko katalog .operation-lock. Nie usuwaj pending.json ani .operation-lock.sqlite.');
       if(existsSync(journalFile)&&!['rollback','stop','info','backup'].includes(action))throw new Error('Niedokończona aktualizacja. Użyj Cofnij_aktualizacje.bat.');
       if(action==='install')return await provision();
       if(action==='update')return await update();
       if(action==='rollback')return await rollback(confirm);
       const s=readState();
+      if(action==='refresh-controller'){refreshController(s);console.log('Aktualizator odświeżony.');return;}
       if(action==='start'){
         if(existsSync(dbPath)&&!backupNames().some(name=>name.startsWith(now().slice(0,8))))backup();
         return await start(s,{show:true});
@@ -267,7 +295,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
       }
       if(action==='info'){console.log('Katalog: '+home+'\nBaza: '+dbPath+'\nWersja: '+s.active+'\nAdres: '+url+'\nSerwer: '+((await control(s)).body?.ready?'działa':'nie działa')+'\nPoprzednia wersja: '+(s.previous?.release||'brak'));return;}
       throw new Error('Nieznane polecenie.');
-    }finally{rmSync(lock,{recursive:true,force:true});}
+    }finally{releaseLock();}
   }
   return {run,dbPath,stateFile,backups,url};
 }
