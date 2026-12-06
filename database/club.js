@@ -1,3 +1,4 @@
+import { remainingCategory, categoryApprovalGuard } from './categories.js';
 import { inActivePeriod } from './periods.js';
 export const schema = `
   PRAGMA foreign_keys = ON;
@@ -48,25 +49,29 @@ const departmentTotals = `SELECT d.*, COALESCE(SUM(CASE WHEN e.status='approved'
 export const departmentQuery = departmentTotals + ' WHERE d.id=? GROUP BY d.id';
 export const allBudgets = departmentTotals + ' GROUP BY d.id ORDER BY d.name,d.id';
 export const decisionHistory = `SELECT e.id,e.department_id,d.name department,e.purpose,e.cents,e.status,
-  e.reason,e.decided_at,employee.login employee,reviewer.login reviewer,p.id period_id,p.label period_label
+  e.reason,e.decided_at,employee.login employee,reviewer.login reviewer,p.id period_id,p.label period_label,ec.category_id,c.name category
   FROM expenses e JOIN departments d ON d.id=e.department_id
   JOIN expense_periods ep ON ep.expense_id=e.id JOIN budget_periods p ON p.id=ep.period_id
+  JOIN expense_categories ec ON ec.expense_id=e.id JOIN expense_category_catalog c ON c.id=ec.category_id
   JOIN members employee ON employee.id=e.member_id LEFT JOIN members reviewer ON reviewer.id=e.decided_by
   WHERE e.status IN ('approved','rejected') ORDER BY e.decided_at DESC,e.rowid DESC`;
 export const departmentHistory = decisionHistory.replace("WHERE e.status IN", "WHERE e.department_id=? AND e.status IN");
-export const employeeExpenses = `SELECT e.*,d.name department,p.id period_id,p.label period_label FROM expenses e JOIN departments d ON d.id=e.department_id
+export const employeeExpenses = `SELECT e.*,d.name department,p.id period_id,p.label period_label,ec.category_id,c.name category FROM expenses e JOIN departments d ON d.id=e.department_id
   JOIN expense_periods ep ON ep.expense_id=e.id JOIN budget_periods p ON p.id=ep.period_id
+  JOIN expense_categories ec ON ec.expense_id=e.id JOIN expense_category_catalog c ON c.id=ec.category_id
   WHERE member_id=? ORDER BY e.created_at DESC,e.rowid DESC`;
-export const pendingQueue = `SELECT e.id,e.member_id,e.purpose,e.cents,d.name department,m.login employee,
+export const pendingQueue = `SELECT e.id,e.member_id,e.purpose,e.cents,d.name department,m.login employee,ec.category_id,c.name category,
+  ${remainingCategory('e')} category_available,
   d.budget_cents - COALESCE((SELECT SUM(prior.cents) FROM expenses prior WHERE prior.department_id=d.id AND prior.status='approved' AND ${inActivePeriod('prior')}),0) available
   FROM expenses e JOIN departments d ON d.id=e.department_id JOIN members m ON m.id=e.member_id
+  JOIN expense_categories ec ON ec.expense_id=e.id JOIN expense_category_catalog c ON c.id=ec.category_id
   WHERE e.status='pending' AND ${inActivePeriod('e')} ORDER BY e.created_at,e.rowid`;
 export const addExpense = 'INSERT INTO expenses(id,department_id,member_id,purpose,cents) VALUES(?,?,?,?,?)';
 export const decideExpense = `UPDATE expenses SET status=?,reason=?,decided_by=?,decided_at=CURRENT_TIMESTAMP
-  WHERE id=? AND status='pending' AND member_id<>? AND ${inActivePeriod('expenses')} AND ( ?='rejected' OR cents <= (
+  WHERE id=? AND status='pending' AND member_id<>? AND ${inActivePeriod('expenses')} AND ( ?='rejected' OR (cents <= (
     SELECT budget_cents FROM departments WHERE id=expenses.department_id
   ) - COALESCE((SELECT SUM(prior.cents) FROM expenses prior WHERE prior.department_id=expenses.department_id
-      AND prior.status='approved' AND ${inActivePeriod('prior')}),0))`;
+      AND prior.status='approved' AND ${inActivePeriod('prior')}),0) AND ${categoryApprovalGuard('expenses')}))`;
 export function decisionParams(input, actor, id) {
   const status = input?.status;
   const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';

@@ -1,3 +1,4 @@
+import { categorySchema, catalogQuery, allCategoryTotals, departmentCategoryTotals, resolveCategory, setExpenseCategory, createCategory, changeCategoryLimit } from './database/categories.js';
 import { periodSchema, activePeriod, allArchives, departmentArchives, checkPeriod, openPeriod, periodSpec } from './database/periods.js';
 import { permissionSchema, permissionQuery, permissionValues, savePermissions, effectivePermissions } from './database/permissions.js';
 import { accountSchema, recordCreated, recordLogin, changeBlocked, auditInsert, auditQuery, issueReset, findReset, consumeReset, resetLifetime, validPassword } from './database/account-security.js';
@@ -16,7 +17,7 @@ export function clubRouter() {
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
   db.exec(schema + departmentSchema + ';' + profileSchema + ';' + accountSchema + ';' + permissionSchema);
   db.exec('BEGIN IMMEDIATE');
-  try { db.exec(periodSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
+  try { db.exec(periodSchema); db.exec(categorySchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   const app = express.Router();
   app.use(express.json({limit: '8kb'}));
@@ -65,6 +66,9 @@ export function clubRouter() {
     const permissions = effectivePermissions(role,dept?.department_id,result.own,db.prepare(permissionQuery).get(member.id));
     result.permissions = permissions;
     result.period = db.prepare(activePeriod).get();
+    result.categories = db.prepare(catalogQuery).all();
+    if (role==='admin' || permissions.budgets==='all') result.categoryTotals=db.prepare(allCategoryTotals).all();
+    else if(dept && (role==='member' || permissions.budgets==='department')) result.categoryTotals=db.prepare(departmentCategoryTotals).all(dept.department_id);
     if (role==='admin' || permissions.budgets==='all') result.archives = db.prepare(allArchives).all();
     else if (dept && (role==='member' || permissions.budgets==='department')) result.archives = db.prepare(departmentArchives).all(dept.department_id);
     if (permissions.decide_expenses) result.queue = db.prepare(pendingQueue).all();
@@ -147,9 +151,14 @@ export function clubRouter() {
     if (req.member.role !== 'member' || !assigned) return res.status(403).json({error:'Wymagane przypisanie pracownika do wydziału.'});
     if (db.prepare(permissionQuery).get(req.member.id)?.submit_expenses === 0) return res.status(403).json({error:'Nie masz uprawnienia do zgłaszania wydatków.'});
     if (!validRequest(input)) return res.status(400).json({error:'Sprawdź kwotę i cel zakupu.'});
+    let category;
+    try { category=resolveCategory((sql,params)=>db.prepare(sql).get(...params),input.categoryId); }
+    catch(error) { return res.status(400).json({error:error.message}); }
     try { atomic(() => {
       checkPeriod((sql,params)=>db.prepare(sql).get(...params),input.expectedPeriod);
-      db.prepare(addExpense).run(randomUUID(),assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
+      const id=randomUUID();
+      db.prepare(addExpense).run(id,assigned.department_id,req.member.id,input.purpose.trim(),input.cents);
+      db.prepare(setExpenseCategory).run(category,id);
     }); } catch (error) { return res.status(409).json({error:error.message}); }
     res.status(201).json(snapshot(req.member));
   });
@@ -168,6 +177,26 @@ export function clubRouter() {
     if (!changed) return res.status(409).json({error:change.conflict});
     res.status(req.params.id ? 200 : 201).json(snapshot(req.member));
   }
+  app.post('/categories', (req,res) => {
+    if(req.member.role!=='admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    try {
+      atomic(()=>{
+        const change=createCategory((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),req.body);
+        audit(req.member.id,null,'category_created',change);
+      });
+    } catch(error) { return res.status(400).json({error:error.message}); }
+    res.status(201).json(snapshot(req.member));
+  });
+  app.post('/category-limits', (req,res) => {
+    if(req.member.role!=='admin') return res.status(403).json({error:'Wymagane konto administratora.'});
+    try {
+      atomic(()=>{
+        const change=changeCategoryLimit((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),req.body);
+        audit(req.member.id,null,'category_limit_changed',change);
+      });
+    } catch(error) { return res.status(409).json({error:error.message}); }
+    res.json(snapshot(req.member));
+  });
   app.post('/periods', (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     try { periodSpec(req.body); } catch(error) { return res.status(400).json({error:error.message}); }
@@ -242,7 +271,7 @@ export function clubRouter() {
     if (db.prepare('SELECT member_id FROM expenses WHERE id=?').get(req.params.id)?.member_id===req.member.id)
       return res.status(403).json({error:'Nie możesz rozpatrzyć własnego zgłoszenia.'});
     if (!db.prepare(decideExpense).run(...params).changes)
-      return res.status(409).json({error:'Zgłoszenie jest rozstrzygnięte, niedostępne lub brakuje środków.'});
+      return res.status(409).json({error:'Zgłoszenie jest rozstrzygnięte, niedostępne lub brakuje środków w budżecie albo limicie kategorii.'});
     res.json(snapshot(req.member));
   });
   app.closeDatabase = () => db.close();
