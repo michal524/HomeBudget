@@ -58,6 +58,9 @@ Administrator może przypisać rolę kierownika do jednego wydziału. Kierownik 
 ## Bezpośrednie tworzenie kont
 Administrator może dodać konto bez zaproszenia z wybraną rolą, wydziałem, danymi pracownika i hasłem tymczasowym (minimum 12 znaków, opcjonalny generator losowy). Pracownik i kierownik wymagają przypisania wydziału. Hasło jest haszowane, nie jest ujawniane w odpowiedzi API ani dzienniku. Pierwsze logowanie zwraca jedynie stan wymuszonej zmiany hasła: wszystkie operacje finansowe, administracyjne i pobieranie plików są zablokowane aż do ustawienia innego hasła. Zmiana wymaga dotychczasowego hasła, unieważnia wszystkie sesje i kody resetowania i wymaga ponownego logowania. Odzyskanie dostępu kodem resetowania nie usuwa obowiązku pierwszej zmiany. Dotychczasowe konta i zaproszenia pozostają bez zmian. Demo pozostaje lokalne; używaj tylko fikcyjnych danych i osobnych haseł testowych.
 
+## Interfejs HomeBudget
+Panel ma nawigację zależną od roli: skróty prowadzą do dostępnych sekcji na tej samej stronie. Na mniejszych ekranach menu przewija się poziomo, a szerokie tabele mają własne przewijanie. Karty budżetu, statusy zgłoszeń i rozliczeń oraz paski wykorzystania środków mają spójne oznaczenia kolorystyczne i tekstowe. Zmiany dotyczą prezentacji; nie zmieniają uprawnień, schematu danych ani zasad rozliczeń.
+
 ## API dla panelu skarbnika
 
 Zalogowany skarbnik pobiera kolejkę z pola `queue` odpowiedzi `GET /api/club`. Każdy wpis zawiera identyfikator, pracownika, wydział, cel, kwotę i dostępny budżet w groszach. Decyzję wysyła do `POST /api/club/requests/:id/decision` jako JSON z polem `status` równym `approved` lub `rejected`. Dla odrzucenia wymagane jest też pole `reason`.

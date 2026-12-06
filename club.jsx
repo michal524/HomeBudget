@@ -79,18 +79,18 @@ function Budget({ data, save, documents }) {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <>{dept ? <><h2>{dept.name}</h2><section className="metrics club-metrics" aria-label="Budżet wydziału">
+  return <>{dept ? <><h2>{dept.name}</h2><section id="faculty-balance" tabIndex={-1} className="metrics club-metrics" aria-label="Budżet wydziału">
     {[['Dostępne środki',dept.budget_cents-dept.spent],['Budżet wydziału',dept.budget_cents],
       ['Zatwierdzone wydatki',dept.spent],['Oczekuje na decyzję',dept.pending]].map(([label,amount])=>
       <article key={label}><h2>{label}</h2><b>{money(amount)}</b></article>)}</section>
-    {data.permissions?.submit_expenses ? <section className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
+    {data.permissions?.submit_expenses ? <section id="new-expense" tabIndex={-1} className="request-form"><h2>Zgłoś wydatek</h2><form onSubmit={submit}>
       <label>Cel zakupu<input name="purpose" placeholder="np. materiały do pracowni" required maxLength="255"/></label>
       <label>Kategoria wydatku<select name="categoryId" value={categoryId} onChange={event=>setCategoryId(event.target.value)}>{data.categories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <label>Kwota (zł)<input name="amount" type="number" step=".01" min=".01" max="999999999.99" required/></label>
       <button disabled={busy}>Wyślij zgłoszenie</button></form><p>{categoryLimit?.limit_cents!=null?'Pozostały limit kategorii: '+money(categoryLimit.limit_cents-categoryLimit.spent):'Brak dodatkowego limitu kategorii. Obowiązuje budżet wydziału.'}</p><p role="status">{message}</p></section> : <p role="status">Nie masz uprawnienia do zgłaszania wydatków. Możesz nadal przeglądać swoje zgłoszenia.</p>}</> :
     <p>Administrator musi przypisać Twoje konto do wydziału. Po przypisaniu odśwież stronę.</p>}
-    <section><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
-      <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]} · {row.period_label} · {row.category}</small>
+    <section id="my-expenses" tabIndex={-1} className="expense-list"><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
+      <li className="expense-item" key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · <span className={"expense-status "+row.status}>{statuses[row.status]}</span> · {row.period_label} · {row.category}</small>
       {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b><ExpenseDocuments row={row} actions={documents}/></li>)}</ul> :
       <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
 }
@@ -99,7 +99,7 @@ const decisionDate = new Intl.DateTimeFormat('pl-PL',{dateStyle:'medium',timeSty
 
 function BudgetChart({ budgets }) {
   const maximum = budgets.reduce((max, row) => Math.max(max, row.budget_cents), 0);
-  return <section className="request-form budget-chart" aria-labelledby="budget-chart-title">
+  return <section id="budget-chart" tabIndex={-1} className="request-form budget-chart" aria-labelledby="budget-chart-title">
     <h2 id="budget-chart-title">Wykorzystanie budżetów</h2>
     <p>Kwota wydana obejmuje zatwierdzone wydatki. Długość całego paska odpowiada budżetowi wydziału.</p>
     <ul>{budgets.map(row => {
@@ -125,21 +125,21 @@ function TreasuryReport({ budgets, history, correctionData, correct, documents }
   const periods=Array.from(new Map((history||[]).map(row=>[row.period_id,row.period_label])).entries());
   const departments = budgets ?? Array.from(new Map((history || []).map(row=>[row.department_id,{id:row.department_id,name:row.department}])).values());
   const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status) && (!period || row.period_id===period) && (!category || row.category_id===category));
-  return <>{budgets && <section className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
+  return <>{budgets && <section id="budget-report" tabIndex={-1} className="request-form treasury-budgets"><h2>Budżety wydziałów</h2>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów wydziałów">
       <table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{budgets.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{money(d.budget_cents)}</td><td>{money(d.spent)}</td>
         <td>{money(d.pending)}</td><td><strong>{money(d.budget_cents-d.spent)}</strong></td></tr>)}</tbody></table>
     </div></section>}
-    {history && <section className="request-form" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
+    {history && <section id="decision-history" tabIndex={-1} className="request-form expense-list" aria-label="Historia decyzji"><h2>Historia decyzji</h2>
       <div className="history-filters"><label>Wydział w historii<select aria-label="Wydział w historii" value={department} onChange={e=>setDepartment(e.target.value)}>
         <option value="">Wszystkie wydziały</option>{departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
       <label>Status decyzji<select aria-label="Status decyzji" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="">Wszystkie decyzje</option><option value="approved">Zatwierdzone</option><option value="rejected">Odrzucone</option></select></label>
       <label>Okres decyzji<select value={period} onChange={e=>setPeriod(e.target.value)}><option value="">Wszystkie okresy</option>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <label>Kategoria w historii<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Wszystkie kategorie</option>{categories.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
-      {visible.length ? <ul>{visible.map(row=><li key={row.id}><div><strong>{row.purpose}</strong>
-        <small>{row.department} · {row.employee} · {row.period_label} · {row.category}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
+      {visible.length ? <ul>{visible.map(row=><li className="expense-item" key={row.id}><div><strong>{row.purpose}</strong>
+        <small>{row.department} · {row.employee} · {row.period_label} · {row.category}</small><small><span className={"expense-status "+row.status}>{statuses[row.status]}</span> · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
         {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b>
         <ExpenseDocuments row={row} actions={documents}/>
         {correct && correctionData.permissions.decide_expenses && row.status==='approved' && row.period_id===correctionData.period.id && row.member_id!==correctionData.id && <CorrectionForm key={row.id+'-'+row.correction_revision} row={row} save={correct}/>}</li>)}</ul> :
@@ -160,15 +160,15 @@ function Treasury({ data, decide, correct, documents }) {
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <><BudgetChart budgets={data.budgets}/>{data.permissions?.decide_expenses ? <section><h2>Zgłoszenia do decyzji</h2>
+  return <><BudgetChart budgets={data.budgets}/>{data.permissions?.decide_expenses ? <section id="decision-queue" tabIndex={-1} className="decision-queue"><h2>Zgłoszenia do decyzji</h2>
     {!data.queue.length && <p>Brak oczekujących zgłoszeń.</p>}
-    {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
+    {data.queue.map(row=><section className="request-form decision-card" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department} · {row.category}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
       <p>{row.category_available==null?'Brak dodatkowego limitu kategorii':'Pozostały limit kategorii: '+money(row.category_available)}</p>
       <ExpenseDocuments row={row} actions={documents}/>
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
       <button value="approved" disabled={busy || row.member_id===data.id || row.cents > row.available || (row.category_available!=null && row.cents>row.category_available)}>Zatwierdź</button>
-      <button className="secondary" value="rejected" disabled={busy || row.member_id===data.id}>Odrzuć</button></form>{row.member_id===data.id && <p>Własne zgłoszenie musi rozpatrzyć inny skarbnik.</p>}</section>)}
+      <button className="secondary reject-action" value="rejected" disabled={busy || row.member_id===data.id}>Odrzuć</button></form>{row.member_id===data.id && <p>Własne zgłoszenie musi rozpatrzyć inny skarbnik.</p>}</section>)}
     <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history} correctionData={data} correct={correct} documents={documents}/></>;
 }
 
@@ -184,7 +184,7 @@ function CreateUser({departments,create}) {
     try{await create({...values,departmentId:values.departmentId||null});form.reset();setPassword('');setShow(false);setRole('member');setMessage('Utworzono konto '+values.login+'. Wymagana zmiana hasła przy pierwszym logowaniu.');setOpen(false);}
     catch(error){setMessage(error.message);}finally{setBusy(false);}
   }
-  return <section className="request-form create-user"><h2>Dodaj użytkownika</h2><p>Utwórz konto bez zaproszenia i przekaż login oraz hasło tymczasowe bezpiecznym kanałem. Zapisane hasło nie będzie możliwe do odczytania.</p>
+  return <section id="create-user" tabIndex={-1} className="request-form create-user"><h2>Dodaj użytkownika</h2><p>Utwórz konto bez zaproszenia i przekaż login oraz hasło tymczasowe bezpiecznym kanałem. Zapisane hasło nie będzie możliwe do odczytania.</p>
     {!open?<button onClick={()=>{setOpen(true);setMessage('');}}>Dodaj konto</button>:<form onSubmit={submit}>
       <label>Login nowego konta<input name="login" autoComplete="off" required minLength="3" maxLength="48"/></label>
       <label>Imię nowego użytkownika<input name="first_name" maxLength="80"/></label>
@@ -243,11 +243,11 @@ function Users({ data, update, changeStatus, reset }) {
     } catch(error) { setMessage(error.message); } finally { setBusy(false); }
   }
   const time = value => value ? decisionDate.format(new Date(value.replace(' ','T')+'Z')) : 'Brak danych';
-  return <section className="directory"><div className="directory-head"><h2>Użytkownicy <span>{data.users.length}</span></h2>
+  return <section id="users" tabIndex={-1} className="directory"><div className="directory-head"><h2>Użytkownicy <span>{data.users.length}</span></h2>
     <label className="search"><span className="sr-only">Szukaj użytkownika</span><input type="search" placeholder="Szukaj użytkownika…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
     <ul className="people">{visible.map(user=><li key={user.id}>
       <div className="person"><span className={'avatar '+user.role} aria-hidden="true">{user.login.slice(0,2).toLocaleUpperCase('pl')}</span>
-      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small>{user.blocked ? 'Zablokowane' : 'Aktywne'}</small>{Boolean(user.must_change_password)&&<small>Wymagana zmiana hasła</small>}<small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
+      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small><span className={"account-state "+(user.blocked?"blocked":"enabled")}>{user.blocked ? 'Zablokowane' : 'Aktywne'}</span></small>{Boolean(user.must_change_password)&&<small>Wymagana zmiana hasła</small>}<small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <div className="account-actions"><button type="button" className="secondary" disabled={busy || user.id===data.id} onClick={()=>setConfirm({id:user.id,action:'status'})}>{user.blocked?'Odblokuj konto':'Zablokuj konto'}</button>
@@ -296,7 +296,7 @@ function Departments({ data, save }) {
   }
   const selected = data.departments.find(d=>d.id===editing);
   function open(id) { setEditing(id); setMessage(''); }
-  return <section className="directory departments"><div className="directory-head"><h2>Wydziały <span>{data.departments.length}</span></h2>
+  return <section id="departments" tabIndex={-1} className="directory departments"><div className="directory-head"><h2>Wydziały <span>{data.departments.length}</span></h2>
     <button disabled={busy} onClick={()=>open('new')}>Dodaj wydział</button></div>
     <ul>{data.departments.map(d=><li key={d.id}><div><strong>{d.name}</strong><small>Budżet: {money(d.budget_cents)}</small></div>
       <button className="secondary" disabled={busy} aria-label={'Zmień budżet: '+d.name} onClick={()=>open(d.id)}>Zmień budżet</button></li>)}</ul>
@@ -309,7 +309,7 @@ function Departments({ data, save }) {
 }
 const auditLabels = {user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
 function Audit({rows=[]}) {
-  return <section className="request-form admin-audit"><h2>Dziennik administracyjny</h2><p>Ostatnie 200 operacji. Kody i hasła nie są zapisywane.</p>
+  return <section id="audit" tabIndex={-1} className="request-form admin-audit"><h2>Dziennik administracyjny</h2><p>Ostatnie 200 operacji. Kody i hasła nie są zapisywane.</p>
     {rows.length ? <ul>{rows.map(row=><li key={row.id}><div><strong>{auditLabels[row.action] || row.action}</strong>
       <small>{row.actor}{row.target?' → '+row.target:''} · {decisionDate.format(new Date(row.created_at.replace(' ','T')+'Z'))}</small>
       {row.details!=='{}' && <small>{row.details}</small>}</div></li>)}</ul> : <p>Brak operacji.</p>}</section>;
@@ -325,7 +325,7 @@ function Periods({data,save}) {
       form.reset();setMessage('Otwarto nowy okres budżetowy.');
     } catch(error){setMessage(error.message);} finally{setBusy(false);}
   }
-  return <section className="request-form period-admin"><h2>Okresy budżetowe</h2>
+  return <section id="periods" tabIndex={-1} className="request-form period-admin"><h2>Okresy budżetowe</h2>
     <p>Aktywny okres: <strong>{data.period.label}</strong>. Zamknięcie zachowuje dotychczasowe budżety i wydatki w archiwum. Nowy okres zaczyna się od zerowych budżetów. Najpierw rozpatrz wszystkie zgłoszenia.</p>
     <form onSubmit={submit}><label>Rok budżetowy<input name="year" type="number" min="2000" max="9998" required defaultValue={new Date().getFullYear()+1}/></label>
       <label>Miesiąc budżetowy<select name="month"><option value="">Cały rok</option>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Intl.DateTimeFormat('pl-PL',{month:'long'}).format(new Date(2020,i,1))}</option>)}</select></label>
@@ -337,7 +337,7 @@ function Archive({rows}) {
   if (!rows?.length) return null;
   const periods=Array.from(new Map(rows.map(row=>[row.period_id,row.period_label])).entries());
   const period=periods.some(([id])=>id===selected)?selected:periods[0][0];
-  return <section className="request-form treasury-budgets" aria-label="Archiwum budżetów"><h2>Archiwum budżetów</h2>
+  return <section id="archives" tabIndex={-1} className="request-form treasury-budgets" aria-label="Archiwum budżetów"><h2>Archiwum budżetów</h2>
     <label>Okres archiwalny<select value={period} onChange={e=>setSelected(e.target.value)}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Budżety zamknięte"><table><thead><tr><th>Wydział</th><th>Budżet</th><th>Zatwierdzone</th><th>Niewykorzystane</th></tr></thead>
       <tbody>{rows.filter(row=>row.period_id===period).map(row=><tr key={row.department_id}><th scope="row">{row.department_name}</th><td>{money(row.budget_cents)}</td><td>{money(row.spent)}</td><td>{money(row.budget_cents-row.spent)}</td></tr>)}</tbody></table></div></section>;
@@ -363,7 +363,7 @@ function Categories({data,create,saveLimit}) {
       setAmount(null);setMessage(remove?'Usunięto limit kategorii.':'Zapisano limit kategorii.');
     }catch(error){setMessage(error.message);}finally{setBusy(false);}
   }
-  return <section className="request-form category-admin"><h2>Kategorie wydatków i limity</h2>
+  return <section id="category-settings" tabIndex={-1} className="request-form category-admin"><h2>Kategorie wydatków i limity</h2>
     <p>Limit dotyczy jednej kategorii, wydziału i aktywnego okresu. Nie zastępuje budżetu wydziału. Brak limitu nie oznacza dodatkowych środków.</p>
     <form className="category-create" onSubmit={add}><label>Nazwa kategorii<input name="name" required maxLength="70"/></label><button disabled={busy}>Dodaj kategorię</button></form>
     <form className="category-limit" onSubmit={update}><label>Wydział limitu<select value={department} onChange={e=>{setDepartment(e.target.value);setAmount(null);}}>{data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
@@ -381,7 +381,7 @@ function CategoryReport({rows,period}) {
   const scoped=(rows||[]).filter(r=>r.period_id===current);
   const departments=Array.from(new Map(scoped.map(r=>[r.department_id,r.department])).entries());
   const visible=scoped.filter(r=>!department||r.department_id===department);
-  return <section className="request-form treasury-budgets" aria-label="Wykorzystanie kategorii"><h2>Wykorzystanie kategorii</h2>
+  return <section id="category-report" tabIndex={-1} className="request-form treasury-budgets" aria-label="Wykorzystanie kategorii"><h2>Wykorzystanie kategorii</h2>
     <div className="history-filters"><label>Okres kategorii<select value={current} onChange={e=>{setSelected(e.target.value);setDepartment('');}}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
     <label>Wydział kategorii<select value={department} onChange={e=>setDepartment(e.target.value)}><option value="">Wszystkie dostępne wydziały</option>{departments.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
     {visible.length?<div className="budget-scroll" tabIndex="0" role="region" aria-label="Limity i wydatki kategorii"><table><thead><tr>{['Wydział','Kategoria','Limit','Zatwierdzone','Oczekujące','Pozostały limit'].map(s=><th key={s} scope="col">{s}</th>)}</tr></thead><tbody>
@@ -408,7 +408,7 @@ function CorrectionForm({row,save}) {
 }
 function CorrectionHistory({rows}) {
   if(!rows?.length) return null;
-  return <section className="request-form" aria-label="Historia korekt finansowych"><h2>Historia korekt finansowych</h2>
+  return <section id="corrections" tabIndex={-1} className="request-form" aria-label="Historia korekt finansowych"><h2>Historia korekt finansowych</h2>
     <ul>{rows.map(row=><li key={row.id}><div><strong>{row.purpose} · korekta {row.revision}</strong>
       <small>{row.period_label} · {row.actor} · {decisionDate.format(new Date(row.created_at.replace(' ','T')+'Z'))}</small>
       <small>Uzasadnienie: {row.reason}</small></div><div><small>{money(row.before_cents)} → {money(row.after_cents)}</small><b>{row.after_cents>row.before_cents?'+':''}{money(row.after_cents-row.before_cents)}</b></div></li>)}</ul>
@@ -457,7 +457,7 @@ function ExpenseDocuments({row,actions}) {
     }catch(error){setMessage(error.message);}finally{setBusy(false);}
   }
   return <div className="expense-documents">
-    {state.status&&<small className="settlement-state">{settlementLabels[state.status]}</small>}
+    {state.status&&<small className={"settlement-state "+state.status}>{settlementLabels[state.status]}</small>}
     <details><summary>Dokumenty ({state.documents.length})</summary>
       {state.documents.map(doc=><div className="document-row" key={doc.id}><span>{documentKinds[doc.kind]}: {doc.name} · {Math.ceil(doc.size_bytes/1024)} KB</span>
         <button type="button" className="secondary" disabled={busy} onClick={()=>download(doc.id)} aria-label={'Pobierz '+doc.name}>Pobierz</button></div>)}
@@ -486,7 +486,7 @@ function FacultyDashboard({data}) {
   const budget=sum('budget_cents'),approved=sum('approved'),settled=sum('settled_cents'),available=budget-approved;
   const pct=(amount,total)=>total?Math.round(amount/total*1000)/10:0;
   const metrics=[['Budżet',budget],['Dostępne środki',available],['Rozliczone wydatki',settled],['Zatwierdzone, nierozliczone',approved-settled]];
-  return <section className="request-form faculty-dashboard" aria-label="Dashboard finansowy">
+  return <section id="dashboard" tabIndex={-1} className="request-form faculty-dashboard" aria-label="Dashboard finansowy">
     <h2>{data.role==='manager'?'Dashboard wydziału':'Dashboard finansowy instytucji'}</h2>
     <p>{data.role==='manager'?data.department?.name:'Zestawienie wszystkich wydziałów'} · Zatwierdzone wydatki pomniejszają budżet; oczekujące nie rezerwują środków.</p>
     <div className="history-filters"><label>Okres dashboardu<select value={current} onChange={e=>{setPeriod(e.target.value);setDepartment('');}}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
@@ -494,12 +494,53 @@ function FacultyDashboard({data}) {
     {visible.length?<><div className="faculty-metrics">{metrics.map(([label,amount])=><div key={label} className="faculty-metric"><small>{label}</small><strong>{money(amount)}</strong></div>)}</div>
     <p>Wykorzystanie budżetu: <strong>{budget?pct(approved,budget)+'%':'Brak przydzielonych środków'}</strong></p>
     <div className="faculty-track" aria-hidden="true"><span className="faculty-settled" style={{width:pct(settled,budget)+'%'}}/><span className="faculty-approved" style={{width:pct(approved-settled,budget)+'%'}}/></div>
+    <div className="faculty-legend"><span>Rozliczone</span><span>Zatwierdzone, nierozliczone</span><span>Dostępne środki</span></div>
     <div className="faculty-metrics faculty-counts">{[['Oczekujące zgłoszenia',sum('pending_count')],['Brak dokumentów',sum('missing_count')],['Do weryfikacji',sum('review_count')],['Rozliczone zgłoszenia',sum('settled_count')]].map(([label,count])=><div key={label} className="faculty-metric"><small>{label}</small><strong>{count}</strong></div>)}</div>
     <p>Kwota oczekujących zgłoszeń: <strong>{money(sum('pending_cents'))}</strong></p>
     <h3>Porównanie wykorzystania budżetów</h3><div className="budget-scroll" tabIndex="0" role="region" aria-label="Porównanie budżetów dashboardu"><table><thead><tr>{['Wydział','Budżet','Zatwierdzone','Rozliczone','Dostępne','Wykorzystanie'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
-      {visible.map(r=><tr key={r.department_id}><th scope="row">{r.department}</th><td>{money(r.budget_cents)}</td><td>{money(r.approved)}</td><td>{money(r.settled_cents)}</td><td>{money(r.budget_cents-r.approved)}</td><td>{r.budget_cents?pct(r.approved,r.budget_cents)+'%':'—'}</td></tr>)}</tbody></table></div></>:<p>Brak danych dla tego okresu lub przypisanego wydziału.</p>}
+      {visible.map(r=><tr key={r.department_id}><th scope="row">{r.department}</th><td>{money(r.budget_cents)}</td><td>{money(r.approved)}</td><td>{money(r.settled_cents)}</td><td>{money(r.budget_cents-r.approved)}</td><td><div className="usage-cell"><span>{r.budget_cents?pct(r.approved,r.budget_cents)+'%':'—'}</span>{r.budget_cents>0&&<div className="mini-track" aria-hidden="true"><span className={r.approved/r.budget_cents>=.9?'near-limit':''} style={{width:Math.min(100,pct(r.approved,r.budget_cents))+'%'}}/></div>}</div></td></tr>)}</tbody></table></div></>:<p>Brak danych dla tego okresu lub przypisanego wydziału.</p>}
     <small>Rozliczenie oznacza potwierdzenie dokumentów przez skarbnika, nie automatyczne zaksięgowanie płatności.</small>
   </section>;
+}
+const navigationIcons={
+  dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  wallet:'M3 6h18v14H3z M3 6l14-4v4 M15 12h6v4h-6z',
+  users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4',
+  plus:'M12 5v14 M5 12h14',
+  building:'M3 21h18 M5 21V7l7-4 7 4v14 M9 10h1 M14 10h1 M9 14h1 M14 14h1 M10 21v-3h4v3',
+  calendar:'M3 5h18v16H3z M7 2v6 M17 2v6 M3 10h18',
+  list:'M8 6h13 M8 12h13 M8 18h13 M3 6h1 M3 12h1 M3 18h1',
+  chart:'M3 3v18h18 M7 16v-4 M12 16V6 M17 16v-7',
+  history:'M3 12a9 9 0 1 0 3-7 M3 3v5h5 M12 7v5l4 2',
+  check:'M4 12l5 5L20 6',
+  file:'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h8',
+  archive:'M3 4h18v5H3z M5 9v12h14V9 M10 13h4'
+};
+function NavigationIcon({name}) {
+  return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={navigationIcons[name]}/></svg>;
+}
+function WorkspaceNav({data}) {
+  const overview=[],management=[],reports=[];
+  if(data.dashboard) overview.push(['dashboard','Przegląd','dashboard']);
+  if(data.role==='member'){
+    if(data.department) overview.push(['faculty-balance','Mój budżet','wallet']);
+    if(data.permissions?.submit_expenses) overview.push(['new-expense','Nowe zgłoszenie','plus']);
+    overview.push(['my-expenses','Moje wydatki','list']);
+  }
+  if(data.role==='treasurer'&&data.permissions?.decide_expenses) overview.push(['decision-queue','Do decyzji','check',data.queue.length]);
+  if(data.role==='admin'){
+    management.push(['create-user','Nowe konto','plus'],['users','Konta i uprawnienia','users'],['departments','Struktura uczelni','building'],['periods','Okresy finansowe','calendar'],['category-settings','Limity kategorii','list'],['audit','Dziennik operacji','history']);
+  }
+  if(data.budgets) reports.push(['budget-chart','Wykres budżetów','chart'],['budget-report','Zestawienie budżetów','wallet']);
+  if(data.history) reports.push(['decision-history','Decyzje i dokumenty','file']);
+  if(data.categoryTotals) reports.push(['category-report','Raport kategorii','chart']);
+  if(data.corrections?.length) reports.push(['corrections','Korekty','history']);
+  if(data.archives?.length) reports.push(['archives','Archiwum','archive']);
+  const groups=[['Finanse',overview],['Administracja',management],['Raportowanie',reports]];
+  return <nav className="workspace-nav" aria-label="Nawigacja panelu">
+    <div className="nav-identity"><span className="nav-caption">PANEL UŻYTKOWNIKA</span><strong>{roles[data.role]}</strong>{data.department&&<small>{data.department.name}</small>}</div>
+    {groups.filter(([,links])=>links.length).map(([label,links])=><div className="nav-group" key={label}><span className="nav-caption">{label}</span>{links.map(([id,text,icon,count])=><a key={id} href={'#'+id}><NavigationIcon name={icon}/><span>{text}</span>{count>0&&<span className="nav-count">{count}</span>}</a>)}</div>)}
+  </nav>;
 }
 function Club() {
   const [recover,setRecover] = useState(false);
@@ -545,9 +586,10 @@ function Club() {
       setError('');
     } catch { setError('Nie udało się wylogować.'); }
   }
-  return <><header><strong><i className="brand-mark" aria-hidden="true"/>Budżet wydziałów</strong><span>{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
+  const workspace=Boolean(!entry&&data&&!data.mustChangePassword);
+  return <><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">HomeBudget<small>Finanse uczelni</small></span></strong><span className="header-account">{entry ? 'Zaproszenie' : [data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ') || data?.login || (local ? 'Demo · zapis na urządzeniu' : 'Panel instytucji')}</span>
     {data && !entry && <button className="secondary" onClick={logout}>Wyloguj</button>}</header>
-    <main className={entry || !data || data.mustChangePassword ? 'access-page' : 'workspace'}><div className="page-title"><h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.mustChangePassword?'Pierwsze logowanie':data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika wydziału':'Panel pracownika'}</h1>{(entry || !data) && <Pavilion/>}</div>
+    <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data}/>}<div className={workspace?'workspace-content':'access-content'}><div className="page-title">{workspace&&<small className="page-eyebrow">HOME BUDGET / {roles[data.role]}</small>}<h1>{entry ? 'Konto pracownika' : !data ? 'Budżet instytucji' : data.mustChangePassword?'Pierwsze logowanie':data.role === 'admin' ? 'Administracja' : data.role === 'treasurer' ? 'Decyzje skarbnika' : data.role==='manager'?'Panel kierownika wydziału':'Panel pracownika'}</h1>{!workspace && <Pavilion/>}{workspace&&<p className="page-description">{data.role==='admin'?'Zarządzaj strukturą uczelni, użytkownikami i środkami finansowymi.':data.role==='treasurer'?'Kontroluj wydatki, dokumenty i rozliczenia.':data.role==='manager'?'Monitoruj finanse swojego wydziału.':'Planuj zakupy i śledź ich rozliczenie.'}</p>}</div>
     {error && <p role="alert">{error}</p>}
     {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {!entry && data?.dashboard && <FacultyDashboard key={data.id+'-'+data.period.id} data={data}/>}
@@ -562,6 +604,6 @@ function Club() {
     {!entry && data && <CorrectionHistory rows={data.corrections}/>}
     {!entry && data && <Archive rows={data.archives}/>}
     {!entry && data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
-    {data && !data.mustChangePassword && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</main></>;
+    {data && !data.mustChangePassword && !entry && <footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
 }
 createRoot(document.getElementById('root')).render(<Club/>);
