@@ -2,6 +2,9 @@
 
 **[Otwórz demo pracownika i skarbnika](https://michal524.github.io/HomeBudget/)**
 
+## Instalacja lokalna Windows
+[Pobierz ZIP z gałęzi main](https://github.com/michal524/HomeBudget/archive/refs/heads/main.zip) i zapoznaj się z [instrukcją instalacji](INSTRUKCJA-WINDOWS.md). Wymagane Node.js 24 LTS oraz Git. Pliki BAT instalują, uruchamiają, aktualizują i zatrzymują lokalny serwer, tworzą i przywracają kopie oraz umożliwiają powrót do poprzedniego wydania. Dane instytucji są w %LOCALAPPDATA%/HomeBudget/Dane/budget.sqlite, oddzielone od kodu. Serwer lokalny nie wymaga MySQL i nie jest dostępny z innych komputerów. Demo GitHub Pages jest niezależne.
+
 ## Zaproszenie i rejestracja na GitHub Pages
 
 Po pierwszym otwarciu aplikacja automatycznie pobiera początkową bazę SQLite z dwoma wydziałami, budżetami i przykładowymi profilami. Kolejne uruchomienia otwierają własną kopię w przeglądarce.
