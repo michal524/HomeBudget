@@ -1,8 +1,10 @@
 # HomeBudget
 
-Pierwszy widok demonstracyjny zespołowego projektu zarządzania budżetem domowym. React wyświetla saldo miesiąca, przychody, wydatki i listę transakcji pobraną z Express. Listę można filtrować według rodzaju transakcji.
+**[Otwórz HomeBudget w przeglądarce](https://michal524.github.io/HomeBudget/)**
 
-## Pokaz projektu na GitHubie
+Wersja na GitHub Pages umożliwia dodawanie przychodów i wydatków, filtrowanie transakcji i sprawdzanie miesięcznego salda. Przy pierwszym otwarciu budżet jest pusty. Wpisy są zapisywane lokalnie w profilu przeglądarki. Aby wrócić do nich później, otwórz ten sam link na tym samym urządzeniu i w tym samym profilu. Wyczyszczenie danych witryny usuwa zapisany budżet.
+
+## Wersja demonstracyjna z MySQL w Codespaces
 
 1. Zaloguj się do GitHuba i [otwórz HomeBudget w Codespaces](https://codespaces.new/michal524/HomeBudget). Wybierz gałąź `main` i kliknij **Create codespace**.
 2. Poczekaj na zakończenie konfiguracji. Środowisko uruchamia MySQL i aplikację, zakłada tabele i wprowadza dane przykładowe.
