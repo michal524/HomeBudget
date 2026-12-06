@@ -11,6 +11,7 @@ export function organizationView(data){
   for(const key of ['departments','budgets','dashboard','history','requests','queue','categoryTotals','archives','corrections','events']){
     if(Array.isArray(data[key]))result[key]=data[key].map(row=>transform(row,['name','department','department_name']));
   }
+  if(data.analytics)result.analytics={...data.analytics,allocations:data.analytics.allocations.map(row=>transform(row,['department']))};
   return result;
 }
 const roleNames={admin:'Administrator',manager:'Kierownik działu',member:'Pracownik',treasurer:'Skarbnik'};

@@ -1,3 +1,4 @@
+import { analyticsSnapshot } from './analytics.js';
 import { profileValues } from './profiles.js';
 
 export const workspaceSchema=`
@@ -115,6 +116,7 @@ export function enrichWorkspace(get,rows,actor,result){
  result.contact=get('SELECT phone FROM member_contacts WHERE member_id=?',[actor.id])||{phone:''};
  result.account=get('SELECT created_at,last_login FROM account_state WHERE member_id=?',[actor.id])||{};
  result.calendarToday=localToday();
+ result.analytics=analyticsSnapshot(rows,result);
  const read=new Set(rows('SELECT notification_key FROM notification_reads WHERE member_id=?',[actor.id]).map(r=>r.notification_key));
  result.notifications=notificationItems(result,result.calendarToday).map(item=>({...item,read:read.has(item.key)}));
  return result;
