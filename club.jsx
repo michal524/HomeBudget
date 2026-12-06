@@ -1,3 +1,4 @@
+import { maxDocumentBytes } from './database/documents.js';
 import React, { useEffect, useState } from 'react';
 import { Pavilion } from './pavilion.jsx';
 import { createRoot } from 'react-dom/client';
@@ -59,7 +60,7 @@ function Account({ signIn, recover, notice }) {
     <p role="status">{message || notice}</p></section>;
 }
 
-function Budget({ data, save }) {
+function Budget({ data, save, documents }) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const dept = data.department;
@@ -90,7 +91,7 @@ function Budget({ data, save }) {
     <p>Administrator musi przypisać Twoje konto do wydziału. Po przypisaniu odśwież stronę.</p>}
     <section><h2>Moje zgłoszenia</h2>{data.requests.length ? <ul>{data.requests.map(row=>
       <li key={row.id}><div><strong>{row.purpose}</strong><small>{row.department} · {statuses[row.status]} · {row.period_label} · {row.category}</small>
-      {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b></li>)}</ul> :
+      {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b><ExpenseDocuments row={row} actions={documents}/></li>)}</ul> :
       <p>Nie masz jeszcze zgłoszeń.</p>}</section></>;
 }
 
@@ -115,7 +116,7 @@ function BudgetChart({ budgets }) {
     })}</ul>
   </section>;
 }
-function TreasuryReport({ budgets, history, correctionData, correct }) {
+function TreasuryReport({ budgets, history, correctionData, correct, documents }) {
   const [department,setDepartment] = useState('');
   const [status,setStatus] = useState('');
   const [period,setPeriod] = useState('');
@@ -140,11 +141,12 @@ function TreasuryReport({ budgets, history, correctionData, correct }) {
       {visible.length ? <ul>{visible.map(row=><li key={row.id}><div><strong>{row.purpose}</strong>
         <small>{row.department} · {row.employee} · {row.period_label} · {row.category}</small><small>{statuses[row.status]} · {decisionDate.format(new Date(row.decided_at.replace(' ','T')+'Z'))} · {row.reviewer}</small>
         {row.reason && <small>Powód odrzucenia: {row.reason}</small>}{row.correction_revision>0 && <small>Po korekcie · pierwotnie {money(row.original_cents)}</small>}</div><b>{money(row.cents)}</b>
+        <ExpenseDocuments row={row} actions={documents}/>
         {correct && correctionData.permissions.decide_expenses && row.status==='approved' && row.period_id===correctionData.period.id && row.member_id!==correctionData.id && <CorrectionForm key={row.id+'-'+row.correction_revision} row={row} save={correct}/>}</li>)}</ul> :
         <p>Brak decyzji dla wybranych filtrów.</p>}
     </section>}</>;
 }
-function Treasury({ data, decide, correct }) {
+function Treasury({ data, decide, correct, documents }) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   async function submit(event,row) {
@@ -163,10 +165,11 @@ function Treasury({ data, decide, correct }) {
     {data.queue.map(row=><section className="request-form" key={row.id}><h3>{row.purpose}</h3>
       <p>{row.employee} · {row.department} · {row.category}</p><p>Kwota <b>{money(row.cents)}</b> · Dostępne {money(row.available)} · Po zatwierdzeniu {money(row.available-row.cents)}</p>
       <p>{row.category_available==null?'Brak dodatkowego limitu kategorii':'Pozostały limit kategorii: '+money(row.category_available)}</p>
+      <ExpenseDocuments row={row} actions={documents}/>
       <form onSubmit={e=>submit(e,row)}><label>Powód odrzucenia<input name="reason" maxLength="255"/></label>
       <button value="approved" disabled={busy || row.member_id===data.id || row.cents > row.available || (row.category_available!=null && row.cents>row.category_available)}>Zatwierdź</button>
       <button className="secondary" value="rejected" disabled={busy || row.member_id===data.id}>Odrzuć</button></form>{row.member_id===data.id && <p>Własne zgłoszenie musi rozpatrzyć inny skarbnik.</p>}</section>)}
-    <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history} correctionData={data} correct={correct}/></>;
+    <p role="status">{message}</p></section> : <p role="status">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}<TreasuryReport budgets={data.budgets} history={data.history} correctionData={data} correct={correct} documents={documents}/></>;
 }
 
 const roles = {member:'Pracownik',treasurer:'Skarbnik',admin:'Administrator'};
@@ -262,7 +265,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
+const auditLabels = {document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub wydziału'};
 function Audit({rows=[]}) {
   return <section className="request-form admin-audit"><h2>Dziennik administracyjny</h2><p>Ostatnie 200 operacji. Kody i hasła nie są zapisywane.</p>
     {rows.length ? <ul>{rows.map(row=><li key={row.id}><div><strong>{auditLabels[row.action] || row.action}</strong>
@@ -369,6 +372,67 @@ function CorrectionHistory({rows}) {
       <small>Uzasadnienie: {row.reason}</small></div><div><small>{money(row.before_cents)} → {money(row.after_cents)}</small><b>{row.after_cents>row.before_cents?'+':''}{money(row.after_cents-row.before_cents)}</b></div></li>)}</ul>
   </section>;
 }
+const documentKinds={quote:'Oferta / wycena',invoice:'Faktura',receipt:'Paragon',payment:'Potwierdzenie płatności',proof:'Inny dokument zakupu lub zwrotu'};
+const settlementLabels={awaiting:'Oczekuje na dokumenty',review:'Oczekuje na weryfikację dokumentów',settled:'Rozliczono wydatek'};
+function readFile(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(new Error('Nie udało się odczytać pliku.'));
+    reader.readAsDataURL(file);
+  });
+}
+function ExpenseDocuments({row,actions}) {
+  const state=row.documentState;
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  if(!state||!actions) return null;
+  async function upload(event) {
+    event.preventDefault();const form=event.currentTarget;
+    const values=new FormData(form),file=values.get('file');
+    setBusy(true);setMessage('');
+    try {
+      if(!file?.size||file.size>maxDocumentBytes) throw new Error('Wybierz plik do 3 MB.');
+      await actions.upload(row.id,{name:file.name,mime:file.type,kind:values.get('kind'),content:await readFile(file)});
+      form.reset();setMessage('Dołączono dokument.');
+    }catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  async function download(id) {
+    setBusy(true);setMessage('');
+    try {
+      const file=await actions.download(id);
+      if(!file) throw new Error('Zaloguj się ponownie.');
+      const bytes=Uint8Array.from(atob(file.content),c=>c.charCodeAt(0));
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+      const link=document.createElement('a');link.href=url;link.download=file.name;document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  async function settle(event) {
+    event.preventDefault();const form=event.currentTarget;setBusy(true);setMessage('');
+    try {
+      await actions.settle(row.id,{actualCents:Math.round(form.elements.actual.valueAsNumber*100),expectedRevision:state.revision,expectedProofCount:state.proof_count});
+      setMessage('Zapisano rozliczenie.');
+    }catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  return <div className="expense-documents">
+    {state.status&&<small className="settlement-state">{settlementLabels[state.status]}</small>}
+    <details><summary>Dokumenty ({state.documents.length})</summary>
+      {state.documents.map(doc=><div className="document-row" key={doc.id}><span>{documentKinds[doc.kind]}: {doc.name} · {Math.ceil(doc.size_bytes/1024)} KB</span>
+        <button type="button" className="secondary" disabled={busy} onClick={()=>download(doc.id)} aria-label={'Pobierz '+doc.name}>Pobierz</button></div>)}
+      {!state.documents.length&&<p>Brak dokumentów.</p>}
+      {state.canUpload&&<form className="document-form" onSubmit={upload}>
+        <label>Rodzaj dokumentu<select name="kind">{(row.status==='pending'?['quote']:['invoice','receipt','payment','proof']).map(kind=><option key={kind} value={kind}>{documentKinds[kind]}</option>)}</select></label>
+        <label>Plik dokumentu<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required/></label>
+        <small>PDF, JPG lub PNG, do 3 MB na plik; maksymalnie 6 dokumentów. {local?'W publicznym demo używaj wyłącznie fikcyjnych danych.':''}</small>
+        <button disabled={busy}>Dołącz dokument</button></form>}
+      {state.canSettle&&<form className="document-form" onSubmit={settle}>
+        <label>Faktyczna kwota (zł)<input name="actual" type="number" step=".01" min="0" max="999999999.99" required/></label>
+        <label className="document-check"><input type="checkbox" required/> Potwierdzam sprawdzenie dokumentów i kwoty.</label>
+        <button disabled={busy}>Rozlicz wydatek</button></form>}
+      {state.reviews.length>0&&<div><strong>Historia rozliczeń</strong>{state.reviews.map(review=><small key={review.id}>{money(review.actual_cents)} · {review.reviewer} · {decisionDate.format(new Date(review.created_at.replace(' ','T')+'Z'))} · wersja {review.revision}</small>)}</div>}
+      <p role="status">{message}</p>
+    </details></div>;
+}
 function Club() {
   const [recover,setRecover] = useState(false);
   const [notice,setNotice] = useState('');
@@ -392,6 +456,9 @@ function Club() {
   async function correct(id,input) {
     setData(await (local?localClub({correction:{id,...input}}):api('/requests/'+encodeURIComponent(id)+'/corrections',input)));
   }
+  const documents={upload:async(id,input)=>setData(await (local?localClub({document:{expenseId:id,...input}}):api('/requests/'+encodeURIComponent(id)+'/documents',input))),
+    download:id=>local?localClub({downloadDocument:id}):api('/documents/'+encodeURIComponent(id)),
+    settle:async(id,input)=>setData(await (local?localClub({settlement:{expenseId:id,...input}}):api('/requests/'+encodeURIComponent(id)+'/settlement',input)))};
   async function saveDepartment(input) {
     const path = input.id ? '/departments/'+encodeURIComponent(input.id) : '/departments';
     setData(await (local ? localClub({department:input}) : api(path,input)));
@@ -409,11 +476,11 @@ function Club() {
     {error && <p role="alert">{error}</p>}
     {!entry && data?.period && <p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {entry ? <DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' ? <div className="admin-layout"><Users data={data} update={async(id,input)=>setData(await (local ? localClub({assignment:{id,...input}}) : api('/users/'+id,input)))} changeStatus={async(id,blocked)=>setData(await (local ? localClub({accountStatus:{id,blocked}}) : api('/users/'+id+'/status',{blocked})))} reset={async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;} const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}}/>{local && <Invitations departments={data.departments}/>}<Periods data={data} save={async input=>setData(await (local?localClub({period:input}):api('/periods',input)))}/><Departments key={data.period.id} data={data} save={saveDepartment}/><Categories key={'categories-'+data.period.id} data={data} create={async input=>setData(await (local?localClub({category:input}):api('/categories',input)))} saveLimit={async input=>setData(await (local?localClub({categoryLimit:input}):api('/category-limits',input)))}/><Audit rows={data.audit}/></div> :
-      data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct}/> : <Budget data={data} save={save}/> :
+      data.role === 'treasurer' ? <Treasury data={data} decide={decide} correct={correct} documents={documents}/> : <Budget data={data} save={save} documents={documents}/> :
       data === null ? (recover ? <ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/> : local ? <DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/> : <Account signIn={setData} recover={()=>setRecover(true)} notice={notice}/>) : !error && <p role="status">Wczytywanie budżetu…</p>}
     {!entry && data && data.role !== 'treasurer' && (data.budgets || data.history) && <>
       {data.budgets && <BudgetChart budgets={data.budgets}/>}
-      <TreasuryReport budgets={data.budgets} history={data.history}/>
+      <TreasuryReport budgets={data.budgets} history={data.history} documents={documents}/>
     </>}
     {!entry && data?.categoryTotals && <CategoryReport key={data.period.id} rows={data.categoryTotals} period={data.period}/>}
     {!entry && data && <CorrectionHistory rows={data.corrections}/>}
