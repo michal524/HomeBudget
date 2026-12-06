@@ -1,18 +1,29 @@
 import express from 'express';
+import { pool, demoEmail } from './database/connection.js';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx'], bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"' } });
 const app = express();
-const transactions = [
-  ['2026-12-05', 'Zakupy spożywcze', 'Żywność', -18640],
-  ['2026-12-04', 'Bilet miesięczny', 'Transport', -11000],
-  ['2026-12-03', 'Czynsz', 'Mieszkanie', -175000],
-  ['2026-12-02', 'Projekt graficzny', 'Zlecenia', 85000],
-  ['2026-12-01', 'Wynagrodzenie', 'Praca', 540000]
-].map(([date, title, category, cents]) => ({ date, title, category, cents }));
-app.get('/api/demo', (_req, res) => res.json(transactions));
+app.get('/api/demo', async (_req, res) => {
+  try {
+    const [rows] = await pool.execute(`
+      SELECT t.id, t.booked_on AS date, COALESCE(t.description, c.name) AS title, c.name AS category,
+             IF(t.kind = 'expense', -CAST(t.amount_cents AS SIGNED), t.amount_cents) AS cents
+      FROM transactions t
+      JOIN users u ON u.id = t.user_id
+      JOIN categories c ON c.id = t.category_id
+      WHERE u.role = 'demo' AND u.email = ?
+        AND t.booked_on >= '2026-12-01' AND t.booked_on < '2027-01-01'
+      ORDER BY t.booked_on DESC, t.id DESC
+    `, [demoEmail]);
+    res.json(rows);
+  } catch (error) {
+    console.error('Błąd odczytu bazy HomeBudget', error.code);
+    res.status(503).json({ error: 'Baza danych jest chwilowo niedostępna.' });
+  }
+});
 app.get('/dashboard.js', (_req, res) => res.type('js').send(bundle.outputFiles[0].text));
 app.use(express.static(root + 'public'));
 app.listen(Number(process.env.PORT || 3000), '127.0.0.1', function () {

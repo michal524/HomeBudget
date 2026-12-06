@@ -4,11 +4,32 @@ Pierwszy widok demonstracyjny zespołowego projektu zarządzania budżetem domow
 
 ## Uruchomienie lokalne
 
-W folderze projektu wykonaj `npm ci`, a następnie `npm start`. Otwórz adres wyświetlony w terminalu (domyślnie http://127.0.0.1:3000). Aby zatrzymać serwer, naciśnij Ctrl+C.
+Projekt działa z Node.js 24 lub nowszym i MySQL 8.4. Na już skonfigurowanym komputerze uruchom MySQL, wykonaj `npm ci` po pobraniu nowych zależności, a następnie `npm start`. Otwórz http://127.0.0.1:3000. Polecenia npm wykonuj w folderze projektu.
+
+### Pierwsza konfiguracja na innym komputerze
+
+1. Utwórz bazę i lokalnego użytkownika w MySQL jako administrator. Wstaw własne losowe hasło w miejsce tekstu przykładowego.
+
+   ```sql
+   CREATE DATABASE homebudget CHARACTER SET utf8mb4;
+   CREATE USER 'homebudget'@'localhost' IDENTIFIED BY 'TUTAJ_WLASNE_HASLO';
+   GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES ON homebudget.* TO 'homebudget'@'localhost';
+   ```
+
+2. Skopiuj `.env.example` do `.env`. Wpisz port serwera, hasło konta bazy oraz ścieżkę do klucza publicznego tego serwera (plik `public_key.pem` w katalogu danych MySQL) w polu `DB_PUBLIC_KEY_FILE`.
+3. Wykonaj `npm ci`, a potem `npm run db:init`. Polecenie tworzy tabele użytkowników, kategorii, transakcji i limitów. Przy pierwszym uruchomieniu dodaje konto demonstracyjne z pięcioma transakcjami i limitem 600 zł na żywność w grudniu 2026. Można je uruchomić ponownie.
+4. Uruchom `npm start`. Pod adresem `/api/demo` serwer udostępnia transakcje konta demonstracyjnego z grudnia 2026.
+
+### Wznowienie przenośnej instancji na Windows
+
+Na komputerze z instancją przygotowaną dla HomeBudget baza korzysta z portu 33316. Po restarcie Windows uruchom w PowerShell poniższe polecenie i pozostaw okno otwarte. W drugim terminalu uruchom `npm start` w folderze projektu zawierającym lokalny plik `.env`.
+
+```powershell
+& "$env:LOCALAPPDATA/HomeBudget/MySQL/mysql-8.4.13-winx64/bin/mysqld.exe" "--defaults-file=$env:LOCALAPPDATA/HomeBudget/MySQL/homebudget.ini" --console
+```
 
 ## Kolejne zadania zespołu
 
-- Przygotować schemat MySQL dla kont, kategorii, transakcji i limitów.
 - Dodać rejestrację, logowanie i uprawnienia administratora.
 - Podłączyć formularze zarządzania transakcjami i kategoriami.
 - Dodać miesięczne limity i powiadomienia o ich przekroczeniu.

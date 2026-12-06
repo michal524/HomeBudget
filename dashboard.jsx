@@ -24,7 +24,7 @@ function Dashboard() {
     <section><div className="section-head"><h2>Transakcje</h2><label>Rodzaj <select value={filter} onChange={event => setFilter(event.target.value)}>
       {['Wszystkie','Przychody','Wydatki'].map(option => <option key={option}>{option}</option>)}</select></label></div>
     <ul>{rows.filter(row => filter === 'Wszystkie' || (filter === 'Przychody' ? row.cents > 0 : row.cents < 0)).map(row =>
-      <li key={row.title}><div><strong>{row.title}</strong><small>{row.category} · <time dateTime={row.date}>{row.date.slice(8)} grudnia</time></small></div>
+      <li key={row.id}><div><strong>{row.title}</strong><small>{row.category} · <time dateTime={row.date}>{row.date.slice(8)} grudnia</time></small></div>
       <b className={row.cents > 0 ? 'income' : ''}>{row.cents > 0 ? '+' : ''}{money(row.cents)}</b></li>)}</ul></section></>}</main></>;
 }
 createRoot(document.getElementById('root')).render(<Dashboard/>);
