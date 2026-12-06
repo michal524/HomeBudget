@@ -409,3 +409,30 @@ button.quick-link:hover{background:#e8f4ef;border-color:#a9d0c0}
 @media(max-width:1100px){.workspace{grid-template-columns:215px minmax(0,1fr);gap:18px}}
 @media(max-width:840px){.app-header{position:static}.workspace{display:block}.workspace-nav{position:sticky;top:0;z-index:5;max-height:none;margin-bottom:18px;box-shadow:0 4px 12px #19374612}.nav-group a[aria-current=page]{box-shadow:inset 0 -3px #17624f}.quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.app-header strong{flex:1;min-width:0}.app-header .brand-title{font-size:1rem;overflow-wrap:normal}.app-header .header-account{font-size:.73rem}.app-header .brand-mark{width:30px;height:30px}.workspace{padding-top:10px}.quick-link{font-size:.8rem;padding:10px!important}.quick-link svg{width:16px}.access-page h1{max-width:65%;font-size:clamp(27px,6vw,36px)}}
+
+/* Calendar, notifications and own profile */
+.header-tools{display:flex;gap:6px;flex:none}
+.app-header button.icon-action{position:relative;display:grid;place-items:center;min-width:40px;padding:8px;min-height:40px}
+.notification-badge{position:absolute;top:-5px;right:-5px;padding:2px 5px;border-radius:20px;min-width:16px;background:#a65a25;color:#fff;font-size:.67rem;font-weight:750;line-height:1.2}
+.tool-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tool-heading h2{margin:0}.tool-actions{display:flex;gap:8px;flex-wrap:wrap}
+.calendar-toolbar{display:flex;align-items:end;gap:12px;margin:12px 0}.calendar-toolbar label{flex:1;max-width:320px}
+.event-calendar-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start}
+.event-day{min-height:49px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.event-day small{font-size:.64rem;border-radius:10px;padding:0 6px;color:#175a47;background:#d7eae2;line-height:1.4;margin:0}
+.selected-events{background:#f3f6f7;border:1px solid var(--line);border-radius:11px;padding:14px;min-width:0}
+.selected-events h3{margin:0 0 10px;text-transform:capitalize}
+.calendar-event{display:flex!important;align-items:flex-start!important;justify-content:flex-start!important;gap:10px;padding:12px 0!important;min-width:0}
+.event-dot{width:9px;height:9px;flex:none;border-radius:50%;margin-top:7px;background:#55756e}.event-dot.meeting{background:#427db2}.event-dot.deadline{background:#ac642e}.event-dot.reminder{background:#17624f}
+.event-info{flex:1;min-width:0;overflow-wrap:anywhere}.event-info p{margin:5px 0;white-space:pre-wrap;font-size:.85rem}
+.event-actions{display:flex;gap:5px;flex-wrap:wrap}.event-actions button{min-height:32px;font-size:.75rem;padding:5px 8px}
+.event-form,.event-confirm{margin-top:16px;padding:14px;background:#f3f6f7;border:1px solid var(--line);border-radius:11px}
+.event-form h3,.wide-field{grid-column:1/-1}
+textarea{width:100%;font:inherit;min-height:76px;border:1px solid #b9c9cf;border-radius:9px;padding:9px 12px;resize:vertical;background:#fff;color:var(--ink)}
+.notification-item{display:flex!important;gap:12px;align-items:flex-start!important;padding:14px!important;border-radius:9px;border:1px solid var(--line)!important;margin:8px 0}
+.notification-item.unread{background:#edf6f1;border-left:3px solid #17624f!important}.notification-item>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.notification-item strong{display:block;margin:4px 0}.notification-item p{margin:0;color:var(--sub);font-size:.88rem}
+.profile-identity{display:flex;align-items:center;gap:16px;margin-bottom:18px}.profile-avatar{display:grid;place-items:center;width:65px;height:65px;background:#e0f0e9;color:#175a47;border-radius:18px;text-transform:uppercase;font-size:1.5rem;font-weight:750;flex:none}
+.profile-identity h2,.profile-identity p{margin:0}.profile-identity p{color:var(--sub);font-size:.9rem}.profile-card h3{margin-top:20px}
+@media(max-width:900px){.event-calendar-layout{grid-template-columns:1fr}}
+@media(max-width:520px){.app-header{flex-wrap:wrap}.header-tools{gap:4px}.app-header button.icon-action{min-width:34px;min-height:34px;padding:6px}.app-header .header-account{max-width:36%}.notification-item{flex-direction:column}.calendar-event{flex-wrap:wrap}.event-actions{margin-left:19px}.tool-actions button{font-size:.8rem}.event-day{min-height:42px}}

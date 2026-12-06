@@ -1,4 +1,5 @@
 import { Today } from './ui/Today.jsx';
+import { EventCalendar, UpcomingEvents, Notifications, Profile } from './ui/WorkspaceTools.jsx';
 import { organizationView, auditFacts } from './ui/organization.js';
 import { maxDocumentBytes } from './database/documents.js';
 import React, { useEffect, useState } from 'react';
@@ -311,7 +312,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
+const auditLabels = {profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
 function Audit({rows=[],departments=[],categories=[]}) {
   const [query,setQuery]=useState(''),[action,setAction]=useState(''),[limit,setLimit]=useState(15);
   const items=rows.map(row=>({row,facts:auditFacts(row,departments,categories),label:auditLabels[row.action]||'Inna operacja'}));
@@ -527,7 +528,9 @@ const navigationIcons={
   history:'M3 12a9 9 0 1 0 3-7 M3 3v5h5 M12 7v5l4 2',
   check:'M4 12l5 5L20 6',
   file:'M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h8',
-  archive:'M3 4h18v5H3z M5 9v12h14V9 M10 13h4'
+  archive:'M3 4h18v5H3z M5 9v12h14V9 M10 13h4',
+  bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 10h18c0-3-3-3-3-10 M10 21h4',
+  person:'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10 M3 22v-2a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2'
 };
 function NavigationIcon({name}) {
   return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={navigationIcons[name]}/></svg>;
@@ -543,7 +546,7 @@ function workspaceGroups(data) {
   if(data.corrections?.length)reports.push(['corrections','Korekty finansowe','history']);
   if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
   if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
-  return [['Pulpit',overview],['Zarządzanie',management],['Raportowanie',reports]];
+  return [['Pulpit',overview],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person']]],['Zarządzanie',management],['Raportowanie',reports]];
 }
 function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
@@ -593,7 +596,7 @@ function Club() {
   }
   async function changeFirstPassword(input){
     if(local) await changeDemoPassword(input);else await api('/change-password',input);
-    setData(null);setNotice('Hasło zmienione. Zaloguj się ponownie.');
+    navigate('today',true);setData(null);setNotice('Hasło zmienione. Zaloguj się ponownie.');
   }
   async function saveDepartment(input) {
     const path = input.id ? '/departments/'+encodeURIComponent(input.id) : '/departments';
@@ -607,6 +610,8 @@ function Club() {
       setError('');
     } catch { setError('Nie udało się wylogować.'); }
   }
+  async function workspaceSave(path,key,input){setData(await(local?localClub({[key]:input}):api(path,input)));}
+  async function refreshWorkspace(){setData(await(local?localClub():api()));}
   const workspace=Boolean(!entry&&data&&!data.mustChangePassword);
   const groups=workspace?workspaceGroups(data):[];
   const links=groups.flatMap(([,items])=>items);
@@ -615,23 +620,27 @@ function Club() {
   const active=links.some(([id])=>id===requested)?requested:'today';
   const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
   const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
-  const descriptions={today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const descriptions={calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
     reset:async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;}const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}
   }:null;
   return <><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
+    {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
     {data&&!entry&&<button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data} groups={groups} active={active} navigate={navigate}/>}<div className={workspace?'workspace-content':'access-content'} data-view={workspace?active:undefined}>
     <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
     {error&&<p role="alert">{error}</p>}
     {workspace&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {workspace?<div className="view-body" key={data.id+'-'+active}>
-      {active==='today'&&<><Today name={data.own?.first_name||data.login}/><QuickLinks data={data} groups={groups} navigate={navigate}/>{data.dashboard&&<FacultyDashboard key={data.period.id} data={data}/>}
+      {active==='today'&&<><Today name={data.own?.first_name||data.login}/><UpcomingEvents events={data.events} today={data.calendarToday} navigate={navigate}/><QuickLinks data={data} groups={groups} navigate={navigate}/>{data.dashboard&&<FacultyDashboard key={data.period.id} data={data}/>}
         {data.role==='member'&&<Budget data={data} save={save} documents={documents} summaryOnly/>}
         {data.role==='manager'&&<p className="role-notice">Tryb kierownika: podgląd finansów własnego działu, bez operacji finansowych.</p>}
         {data.role==='treasurer'&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
+      {active==='calendar'&&<EventCalendar data={data} save={input=>workspaceSave('/calendar','calendar',input)}/>}
+      {active==='notifications'&&<Notifications items={data.notifications} mark={input=>workspaceSave('/notifications/read','notificationRead',input)} refresh={refreshWorkspace} navigate={navigate}/>}
+      {active==='profile'&&<Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/>}
       {active==='my-expenses'&&data.role==='member'&&<Budget data={data} save={save} documents={documents}/>}
       {active==='decision-queue'&&data.role==='treasurer'&&<Treasury data={data} decide={decide} correct={correct} documents={documents}/>}
       {active==='users'&&usersProps&&<div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users {...usersProps}/>{local&&<Invitations departments={data.departments}/>}</div>}

@@ -87,11 +87,11 @@ export function notificationItems(result,today=localToday()){
  const add=(key,type,title,detail,route,date='')=>items.push({key,type,title,detail,route,date});
  for(const row of result.requests||[]){
   if(row.member_id!==result.id)continue;
-  if(['approved','rejected'].includes(row.status))add('decision:'+row.id+':'+row.status,'expense',row.status==='approved'?'Wydatek zatwierdzony':'Wydatek odrzucony',row.purpose+' · '+money.format(row.cents/100),'my-expenses',row.decided_at||'');
-  if(row.correction_revision>0)add('correction:'+row.id+':'+row.correction_revision,'expense','Zmieniono kwotę wydatku',row.purpose+' · '+money.format(row.cents/100),'my-expenses',row.decided_at||'');
+  if(['approved','rejected'].includes(row.status))add('decision:'+row.id+':'+row.status,'expense',row.status==='approved'?'Wydatek zatwierdzony':'Wydatek odrzucony',row.purpose+' · '+money.format(row.cents/100),result.role==='member'?'my-expenses':'today',row.decided_at||'');
+  if(row.correction_revision>0)add('correction:'+row.id+':'+row.correction_revision,'expense','Zmieniono kwotę wydatku',row.purpose+' · '+money.format(row.cents/100),result.role==='member'?'my-expenses':'today',row.decided_at||'');
   const state=row.documentState;
-  if(state?.status==='awaiting')add('proof:'+row.id+':'+state.revision,'document','Dołącz dokument zakupu',row.purpose,'my-expenses',row.decided_at||'');
-  if(state?.status==='settled')add('settled:'+row.id+':'+state.revision+':'+state.proof_count,'document','Wydatek rozliczony',row.purpose,'my-expenses',row.decided_at||'');
+  if(state?.status==='awaiting')add('proof:'+row.id+':'+state.revision,'document','Dołącz dokument zakupu',row.purpose,result.role==='member'?'my-expenses':'today',row.decided_at||'');
+  if(state?.status==='settled')add('settled:'+row.id+':'+state.revision+':'+state.proof_count,'document','Wydatek rozliczony',row.purpose,result.role==='member'?'my-expenses':'today',row.decided_at||'');
  }
  if(result.permissions?.decide_expenses){
   for(const row of result.queue||[])if(row.member_id!==result.id)add('queue:'+row.id,'expense','Nowe zgłoszenie do decyzji',row.purpose+' · '+money.format(row.cents/100),'decision-queue',row.created_at||'');
