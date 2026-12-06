@@ -37,6 +37,10 @@ try {
   await login('admin@demo','niepoprawne');
   await page.getByText('Sprawdź login i hasło.').waitFor();
   await login('pracownik@demo');
+  const nav=page.getByRole('navigation',{name:'Nawigacja panelu'});
+  await nav.getByRole('link',{name:'Nowe zgłoszenie'}).click();
+  assert.equal(new URL(page.url()).hash,'#new-expense');
+  assert.equal(await nav.getByRole('link',{name:'Konta i uprawnienia'}).count(),0);
   await page.getByLabel('Cel zakupu').fill('Materiały organizacyjne');
   await page.getByLabel('Kwota (zł)').fill('150');
   await page.getByRole('button', { name:'Wyślij zgłoszenie' }).click();
@@ -92,6 +96,10 @@ try {
   assert.equal(seedDownloads,1);
   await switchAccount('admin@demo');
   await page.setViewportSize({width:390,height:844});
+  await nav.getByRole('link',{name:'Konta i uprawnienia'}).click();
+  assert.equal(new URL(page.url()).hash,'#users');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await nav.evaluate(el=>el.scrollWidth>el.clientWidth),true);
   await page.getByLabel('Szukaj użytkownika').fill('test-pracownik');
   const userRow = page.locator('.people li').filter({hasText:'test-pracownik'});
   async function editEmployee(role,department) {
@@ -374,6 +382,7 @@ try {
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await login('nowy-kierownik',temp);
   await page.getByRole('heading',{name:'Ustaw własne hasło'}).waitFor();
+  assert.equal(await nav.count(),0);
   assert.equal(await dash.count(),0);
   await page.reload();
   await page.getByRole('heading',{name:'Ustaw własne hasło'}).waitFor();
