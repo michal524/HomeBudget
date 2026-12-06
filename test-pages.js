@@ -18,6 +18,10 @@ try {
   });
   const page = await context.newPage();
   const url = process.env.PAGES_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/HomeBudget/';
+  let seedDownloads = 0;
+  page.on('response',response=>{
+    if (new URL(response.url()).pathname.endsWith('/instytucja.sqlite') && response.ok()) seedDownloads++;
+  });
   await page.goto(url);
   await page.getByLabel('Cel zakupu').fill('Materiały organizacyjne');
   await page.getByLabel('Kwota (zł)').fill('150');
@@ -34,6 +38,26 @@ try {
   await page.getByLabel('Widok demonstracyjny').selectOption('member');
   await page.getByText('Wydział Informatyki · Zatwierdzone').waitFor();
   assert.match(await metrics.locator('article').first().innerText(),/1\s?850,00/);
+  assert.equal(seedDownloads,1);
+  await page.getByLabel('Widok demonstracyjny').selectOption('admin');
+  await page.getByLabel('Wydział pracownika').selectOption('management');
+  await page.getByRole('button',{name:'Utwórz zaproszenie'}).click();
+  const invitation = page.getByRole('link',{name:'Otwórz zaproszenie'});
+  const invitationUrl = await invitation.getAttribute('href');
+  await invitation.click();
+  await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
+  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByRole('button',{name:'Utwórz konto'}).click();
+  await page.getByRole('heading',{name:'Wydział Zarządzania'}).waitFor();
+  await page.getByRole('button',{name:'Wyloguj'}).click();
+  await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
+  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByRole('button',{name:'Zaloguj się'}).click();
+  await page.getByRole('heading',{name:'Wydział Zarządzania'}).waitFor();
+  await page.goto(invitationUrl);
+  await page.getByText('Zaproszenie zostało wykorzystane lub nie istnieje w tej przeglądarce.').waitFor();
+  await page.getByRole('button',{name:'Wróć do demo'}).click();
+  assert.equal(seedDownloads,1);
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();
   await page.getByText('Wpis sprzed migracji').waitFor();

@@ -2,6 +2,15 @@
 
 **[Otwórz demo pracownika i skarbnika](https://michal524.github.io/HomeBudget/)**
 
+## Zaproszenie i rejestracja na GitHub Pages
+
+Po pierwszym otwarciu aplikacja automatycznie pobiera początkową bazę SQLite z dwoma wydziałami, budżetami i przykładowymi profilami. Kolejne uruchomienia otwierają własną kopię w przeglądarce.
+
+1. W polu **Widok demonstracyjny** wybierz **Administrator · zaproszenia**.
+2. Wybierz wydział, kliknij **Utwórz zaproszenie** i **Otwórz zaproszenie**.
+3. Wpisz testowy login i hasło. Po kliknięciu **Utwórz konto** możesz od razu zgłosić wydatek we wskazanym wydziale.
+4. Użyj **Wyloguj**, aby sprawdzić ponowne logowanie. Zaproszenie działa jeden raz, w tym samym profilu przeglądarki.
+
 Przykład obejmuje jedną instytucję i dwa wydziały. W publicznym demo Anna z Wydziału Informatyki zgłasza zakup za 350 zł. Przełącz widok na skarbnika, aby zobaczyć kwotę pozostałą po decyzji, zatwierdzić zgłoszenie albo odrzucić je z uzasadnieniem. Po zatwierdzeniu wróć do widoku Anny. Przy początkowym budżecie 2 000 zł dostępne środki wynoszą 1 650 zł.
 
 GitHub Pages zapisuje demo w SQLite na urządzeniu. Wcześniejsze zgłoszenia koła są widoczne w historii, a [budżet osobisty](https://michal524.github.io/HomeBudget/osobisty.html) nadal ma własną bazę.

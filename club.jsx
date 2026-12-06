@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Invitations, DemoEntry } from './demo-entry.jsx';
+import { sessionKey } from './database/demo-accounts.js';
 import { localClub } from './database/local-club.js';
 
 const local = typeof DEVICE_BUDGET !== 'undefined' && DEVICE_BUDGET;
@@ -110,6 +112,15 @@ function Users({ data, update }) {
 }
 
 function Club() {
+  const [entry,setEntry] = useState(() => local ? new URLSearchParams(location.search).get('zaproszenie') : null);
+  async function closeEntry() {
+    const current = await localClub();
+    const url = new URL(location.href);
+    url.searchParams.delete('zaproszenie');
+    history.replaceState(null,'',url);
+    setData(current);
+    setEntry(null);
+  }
   const [data,setData] = useState(undefined);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -124,12 +135,16 @@ function Club() {
     finally { setBusy(false); }
   }
   return <><header><strong>Budżet wydziałów</strong><span>{local ? 'Demo · zapis na urządzeniu' : data?.login || 'Panel instytucji'}</span>
+    {local && data && !entry && <button className="secondary" onClick={()=>{
+      if (sessionStorage.getItem(sessionKey)) sessionStorage.removeItem(sessionKey);
+      setEntry('login');
+    }}>{sessionStorage.getItem(sessionKey) ? 'Wyloguj' : 'Logowanie pracownika'}</button>}
     {!local && data && <button className="secondary" onClick={async()=>{try {await api('/logout',{});setData(null);} catch {setError('Nie udało się wylogować.');}}}>Wyloguj</button>}</header>
-    <main><h1>{data?.role === 'admin' ? 'Administracja' : data?.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
-    {local && data && <label className="picker">Widok demonstracyjny<select value={data.role} disabled={busy} onChange={e=>switchRole(e.target.value)}>
-      <option value="member">Anna · pracownik</option><option value="treasurer">Skarbnik instytucji</option></select></label>}
+    <main><h1>{entry ? 'Konto pracownika' : data?.role === 'admin' ? 'Administracja' : data?.role === 'treasurer' ? 'Decyzje skarbnika' : 'Panel pracownika'}</h1>
+    {local && data && !entry && <label className="picker">Widok demonstracyjny<select value={data.role} disabled={busy} onChange={e=>switchRole(e.target.value)}>
+      <option value="member">{data.role === 'member' ? data.login : 'Panel pracownika'} · pracownik</option><option value="treasurer">Skarbnik instytucji</option><option value="admin">Administrator · zaproszenia</option></select></label>}
     {error && <p role="alert">{error}</p>}
-    {data ? data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
+    {entry ? <DemoEntry token={entry === 'login' ? null : entry} signedIn={closeEntry} cancel={closeEntry}/> : data ? data.role === 'admin' && local ? <Invitations departments={data.departments}/> : data.role === 'admin' ? <Users data={data} update={async(id,input)=>setData(await api('/users/'+id,input))}/> :
       data.role === 'treasurer' ? <Treasury data={data} decide={decide}/> : <Budget data={data} save={save}/> :
       data === null ? <Account signIn={setData}/> : !error && <p role="status">Wczytywanie budżetu…</p>}
     {data?.legacy?.length > 0 && <details><summary>Wcześniejsze zgłoszenia koła</summary><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></details>}
