@@ -1,3 +1,4 @@
+import { workspaceSchema, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './database/workspace.js';
 import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './database/account-creation.js';
 import { installFacultyDashboard, facultyDashboard } from './database/faculty-dashboard.js';
 import { documentSchema, attachDocument, readDocument, settleExpense, enrichDocumentState } from './database/documents.js';
@@ -25,6 +26,7 @@ export function clubRouter() {
   try { db.exec(periodSchema); db.exec(categorySchema); db.exec(correctionSchema); db.exec(documentSchema); db.exec('COMMIT'); } catch(error) { db.exec('ROLLBACK'); throw error; }
   db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL) STRICT');
   db.exec(firstPasswordSchema);
+  db.exec(workspaceSchema);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
   app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
@@ -94,7 +96,8 @@ export function clubRouter() {
       result.users = db.prepare(directoryQuery).all();
       result.audit = db.prepare(auditQuery).all();
     }
-    return enrichDocumentState((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).all(...params),{id:member.id,role,permissions},result);
+    const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor={id:member.id,role,permissions};
+    return enrichWorkspace(get,rows,actor,enrichDocumentState(get,rows,actor,result));
   }
   for (const action of ['register', 'login']) {
     app.post('/' + action, throttle, async (req, res) => {
@@ -187,6 +190,24 @@ export function clubRouter() {
     next();
   });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
+  function workspaceAction(req,res,operation){
+    try{
+      atomic(()=>{
+        const get=(sql,params)=>db.prepare(sql).get(...params),run=(sql,params)=>db.prepare(sql).run(...params);
+        const actor={id:req.member.id,role:req.member.role,departmentId:get('SELECT department_id FROM assignments WHERE member_id=?',[req.member.id])?.department_id??null};
+        if(operation==='event'){
+          const change=saveEvent(get,run,actor,randomUUID(),req.body);
+          if(change.scope!=='personal')audit(actor.id,null,'calendar_'+change.action,{scope:change.scope,departmentId:change.departmentId});
+        }else if(operation==='profile'){
+          saveOwnProfile(get,run,actor.id,req.body);audit(actor.id,actor.id,'profile_updated',{});
+        }else markNotifications(run,actor,snapshot(req.member).notifications,req.body);
+      });
+      res.json(snapshot(req.member));
+    }catch(error){res.status(error.status||400).json({error:error.message});}
+  }
+  app.post('/calendar',(req,res)=>workspaceAction(req,res,'event'));
+  app.post('/profile',(req,res)=>workspaceAction(req,res,'profile'));
+  app.post('/notifications/read',(req,res)=>workspaceAction(req,res,'read'));
   app.post('/requests', (req,res) => {
     const input = req.body;
     const assigned = db.prepare('SELECT department_id FROM assignments WHERE member_id=?').get(req.member.id);

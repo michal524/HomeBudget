@@ -1,3 +1,4 @@
+import { workspaceSchema } from './workspace.js';
 import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './account-creation.js';
 import { installFacultyDashboard } from './faculty-dashboard.js';
 import { documentSchema } from './documents.js';
@@ -72,8 +73,10 @@ export function useClubDb(operation) {
     const installFaculty=installFacultyDashboard((sql,params)=>{let row;db.each(sql,params,value=>{row??=value;});return row;},(sql,params)=>db.run(sql,params),sql=>db.run(sql));
     const installFirstPassword=!has('first_password_changes');
     if(installFirstPassword) db.run(firstPasswordSchema);
+    const installWorkspace=!has('organization_events');
+    if(installWorkspace) db.run(workspaceSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || result.changed };
   }, './instytucja.sqlite');
 }
 

@@ -1,3 +1,4 @@
+import { saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './workspace.js';
 import { requiresPasswordChange } from './account-creation.js';
 import { facultyDashboard } from './faculty-dashboard.js';
 import { attachDocument, readDocument, settleExpense, enrichDocumentState } from './documents.js';
@@ -31,9 +32,16 @@ export function localClub(input) {
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     const get=(sql,params)=>rows(sql,params)[0];
     const run=(sql,params)=>db.run(sql,params);
-    const actor={id,role,permissions};
+    const actor={id,role,permissions,departmentId:departmentId??null};
     if(input?.downloadDocument) return {value:readDocument(get,actor,input.downloadDocument)};
-    if(input?.document) {
+    if(input?.calendar){
+      const change=saveEvent(get,run,actor,crypto.randomUUID(),input.calendar);
+      if(change.scope!=='personal')audit(null,'calendar_'+change.action,{scope:change.scope,departmentId:change.departmentId});
+    }else if(input?.profile){
+      saveOwnProfile(get,run,id,input.profile);audit(id,'profile_updated',{});
+    }else if(input?.notificationRead){
+      // Mark only keys from the same authorized snapshot (below).
+    }else if(input?.document) {
       audit(null,'document_attached',attachDocument(get,run,actor,input.document.expenseId,crypto.randomUUID(),input.document));
     } else if(input?.settlement) {
       audit(null,'expense_settled',settleExpense(get,run,actor,input.settlement.expenseId,input.settlement));
@@ -98,7 +106,8 @@ export function localClub(input) {
     const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
-    return { value: enrichDocumentState(get,rows,{id,role,permissions:updatedPermissions},{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
+    const updatedActor={id,role,permissions:updatedPermissions};
+    const result=enrichWorkspace(get,rows,updatedActor,enrichDocumentState(get,rows,updatedActor,{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
       dashboard:facultyDashboard(rows,role,updatedDept),
       corrections:role==='manager'?(updatedDept?rows(departmentCorrections,[updatedDept]):[]):role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
       categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
@@ -111,7 +120,8 @@ export function localClub(input) {
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,
       queue:updatedPermissions.decide_expenses ? rows(pendingQueue) : undefined,
-      legacy:role==='manager'?[]:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}),
-      changed:Boolean(input) };
+      legacy:role==='manager'?[]:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}));
+    if(input?.notificationRead){markNotifications(run,actor,result.notifications,input.notificationRead);for(const item of result.notifications)if(input.notificationRead.key==='all'||item.key===input.notificationRead.key)item.read=true;}
+    return {value:result,changed:Boolean(input)};
   });
 }
