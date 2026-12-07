@@ -19,7 +19,7 @@ export function smtpConfig(path=process.env.HOMEBUDGET_MAIL_CONFIG){
 }
 const encoded=s=>'=?UTF-8?B?'+Buffer.from(s).toString('base64')+'?=';
 export function smtpMessage(from,to,subject,body){
- if(emailAddress(from)!==from||emailAddress(to)!==to||typeof subject!=='string'||/[\r\n]/.test(subject)||Buffer.byteLength(subject)>120||typeof body!=='string'||Buffer.byteLength(body)>4000)throw Error('Nieprawidłowa wiadomość.');
+ if(!from||!to||emailAddress(from)!==from||emailAddress(to)!==to||typeof subject!=='string'||/[\r\n]/.test(subject)||Buffer.byteLength(subject)>120||typeof body!=='string'||Buffer.byteLength(body)>4000)throw Error('Nieprawidłowa wiadomość.');
  const lines=Buffer.from(body,'utf8').toString('base64').match(/.{1,76}/g)||[];
  return ['From: '+encoded('Budżet Twojej Organizacji')+' <'+from+'>','To: <'+to+'>','Subject: '+encoded(subject),'Date: '+new Date().toUTCString(),'Message-ID: <'+randomUUID()+'@gmail.com>','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',...lines,'','.',''].join('\r\n');
 }

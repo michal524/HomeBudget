@@ -36,6 +36,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
   db.exec(appearanceSchema);
   db.exec(accessibilitySchema);
   db.exec(mailSchema);
+  db.exec('DELETE FROM mail_challenges');
   const mail=createMailSecurity(db,mailer);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
@@ -103,7 +104,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     result.corrections = role==='manager' ? (dept?db.prepare(departmentCorrections).all(dept.department_id):[]) : role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
-      result.users = db.prepare(directoryQuery).all();
+      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id))}));
       result.audit = db.prepare(auditQuery).all();
     }
     const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor={id:member.id,role,permissions};
@@ -390,16 +391,25 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     });
     res.json(snapshot(req.member));
   });
-  app.post('/users/:id/reset', (req,res) => {
+  app.post('/users/:id/reset', async (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const id = req.params.id;
     if (!db.prepare('SELECT id FROM members WHERE id=?').get(id) || blocked(id))
       return res.status(400).json({error:'Konto nie istnieje lub jest zablokowane.'});
-    const token = randomBytes(32).toString('hex');
-    atomic(() => {
+    const sendEmail=req.body?.sendEmail===true;
+    const address=mail.account(id)?.email;
+    if(sendEmail&&(!mailer.configured||!address))return res.status(409).json({error:'Brak zweryfikowanego adresu lub konfiguracji poczty.'});
+    const token=randomBytes(32).toString('hex');
+    try{atomic(()=>{
+      if(sendEmail)mail.cooldown(id,'reset');
       db.prepare(issueReset).run(digest(token),id,Date.now()+resetLifetime);
-      audit(req.member.id,id,'password_reset_issued',{});
-    });
+      audit(req.member.id,id,'password_reset_issued',{emailDelivery:sendEmail});
+    });}catch(error){return res.status(error.status||400).json({error:error.message});}
+    if(sendEmail){
+      try{await mailer.send(address,'Resetowanie hasła','Kod resetowania hasła (ważny 15 minut):\n'+token+'\nJeśli nie prosiłeś o zmianę, skontaktuj się z administratorem.');}
+      catch{db.prepare('DELETE FROM password_resets WHERE digest=?').run(digest(token));return res.status(503).json({error:'Nie udało się wysłać kodu. Spróbuj po minucie lub użyj awaryjnej procedury.'});}
+      return res.json({sent:true,data:snapshot(req.member)});
+    }
     res.json({token,data:snapshot(req.member)});
   });
   app.post('/users',async(req,res)=>{

@@ -33,7 +33,7 @@ Użyj fikcyjnego konta w aplikacji i kontrolowanej przez siebie skrzynki. Zweryf
 
 - Konta bez włączonej dodatkowej weryfikacji logują się normalnie bez internetu.
 - Przy włączonej ochronie: podaj hasło, wybierz „Użyj kodu awaryjnego”, wpisz jeden niewykorzystany kod. Nie ma automatycznego pomijania weryfikacji. Jeśli nie uda się wysłać wiadomości, ekran proponuje kod awaryjny.
-- Administrator może nadal wystawić awaryjny kod resetowania hasła; nie wyłącza to kodów logowania.
+- Administrator może wysłać kod e-mailem na zweryfikowany adres z panelu kont lub nadal wystawić awaryjny kod resetowania hasła; nie wyłącza to kodów logowania.
 - W przypadku utraty poczty i wszystkich kodów wyłącznie właściciel lokalnej instalacji z dostępem do plików Windows może wykonać procedurę poniżej. Operacja jest audytowana, poprzedzona kopią bazy, usuwa powiązanie adresu bezpieczeństwa i kody konkretnego konta oraz kończy jego sesje. Nie zmienia uprawnień, budżetów ani pozostałych kont. Nie odblokowuje kont zablokowanych administracyjnie.
 
 Zamknij inne skrypty, następnie w PowerShell:

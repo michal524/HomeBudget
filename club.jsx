@@ -257,7 +257,7 @@ function Users({ data, update, changeStatus, reset }) {
   async function manage(user,action) {
     setBusy(true); setMessage(''); setResetCode('');
     try {
-      if (action === 'reset') { setResetCode(await reset(user.id)); setMessage('Wygenerowano kod dla '+user.login+'.'); }
+      if (action === 'reset'||action==='reset-email') { const result=await reset(user.id,action==='reset-email');setResetCode(result.token||'');setMessage(result.sent?'Wysłano kod resetowania pocztą.':'Wygenerowano kod dla '+user.login+'.'); }
       else { await changeStatus(user.id,!user.blocked); setMessage(user.blocked?'Odblokowano konto.':'Zablokowano konto i zakończono jego sesje.'); }
       setConfirm(null);
     } catch(error) { setMessage(error.message); } finally { setBusy(false); }
@@ -271,8 +271,9 @@ function Users({ data, update, changeStatus, reset }) {
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <div className="account-actions"><button type="button" className="secondary" disabled={busy || user.id===data.id} onClick={()=>setConfirm({id:user.id,action:'status'})}>{user.blocked?'Odblokuj konto':'Zablokuj konto'}</button>
+        {data.mailSecurity?.configured&&user.mailVerified&&<button type="button" className="secondary" disabled={busy||user.blocked} onClick={()=>setConfirm({id:user.id,action:"reset-email"})}>Wyślij kod resetowania e-mailem</button>}
         <button type="button" className="secondary" disabled={busy || user.blocked} onClick={()=>setConfirm({id:user.id,action:'reset'})}>Wygeneruj kod resetowania</button>
-        {confirm?.id===user.id && <div><p>{confirm.action==='reset'?'Wygenerować jednorazowy kod?':user.blocked?'Odblokować konto?':'Zablokować konto i zakończyć jego sesje?'}</p><button disabled={busy} onClick={()=>manage(user,confirm.action)}>Potwierdź</button> <button className="secondary" disabled={busy} onClick={()=>setConfirm(null)}>Anuluj operację</button></div>}</div>}
+        {confirm?.id===user.id && <div><p>{confirm.action==='reset-email'?'Wysłać kod na zweryfikowany adres?':confirm.action==='reset'?'Wygenerować awaryjny jednorazowy kod?':user.blocked?'Odblokować konto?':'Zablokować konto i zakończyć jego sesje?'}</p><button disabled={busy} onClick={()=>manage(user,confirm.action)}>Potwierdź</button> <button className="secondary" disabled={busy} onClick={()=>setConfirm(null)}>Anuluj operację</button></div>}</div>}
       {editing===user.id && <form className="user-edit" onSubmit={e=>submit(e,user)}>
         <label>Imię<input name="first_name" maxLength="80" defaultValue={user.first_name || ''}/></label>
         <label>Nazwisko<input name="last_name" maxLength="100" defaultValue={user.last_name || ''}/></label>
@@ -649,7 +650,7 @@ function Club() {
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
-    reset:async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;}const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}
+    reset:async(id,sendEmail=false)=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return {token};}const result=await api('/users/'+id+'/reset',{sendEmail});setData(result.data);return result;}
   }:null;
   return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
     {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
