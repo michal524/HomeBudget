@@ -1,3 +1,4 @@
+import {accessSchema,registrationInput,recordDeclaration,departmentCatalog} from './access-workflow.js';
 import {installModules} from './modules.js';
 import { accessibilitySchema } from './accessibility.js';
 import { appearanceSchema } from './appearance.js';
@@ -86,8 +87,10 @@ export function useClubDb(operation) {
     const installAccessibility=!has('member_accessibility');
     if(installAccessibility) db.run(accessibilitySchema);
     const installAccess=installModules((sql,params)=>{let r;db.each(sql,params,row=>{r??=row;});return r;},(sql,params)=>db.run(sql,params),sql=>db.run(sql));
+    const installWorkflow=!has('department_declarations');
+    if(installWorkflow)db.run(accessSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || installAccessibility || installAccess || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || installAccessibility || installAccess || installWorkflow || result.changed };
   }, './instytucja.sqlite');
 }
 
@@ -121,23 +124,24 @@ async function hashPassword(password,salt) {
   return Array.from(new Uint8Array(bits), b=>b.toString(16).padStart(2,'0')).join('');
 }
 
-export async function enterDemo(login,password,token) {
+export function demoRegistrationDepartments(){return useClubDb(db=>{const value=[];db.each(departmentCatalog,[],r=>value.push(r));return {value};});}
+export async function enterDemo(login,password,token,declaration) {
   login = login.trim();
   const sample = !token && demoAccounts.find(account=>account.login===login.toLowerCase());
   if ((!sample && !/^[\p{L}\p{N}_.-]{3,48}$/u.test(login)) || password.length < 8 || password.length > 128)
     throw new Error('Login musi mieć 3–48 znaków, a hasło 8–128 znaków.');
   let id, verifiedHash;
-  if (token) {
+  if (token || declaration) {
     const salt = crypto.randomUUID();
     const hash = await hashPassword(password,salt);
     id = await useClubDb(db=>{
-      const [,department] = invitation(db,token);
+      const department=token?invitation(db,token)[1]:null;
       if (db.exec('SELECT id FROM members WHERE login=?',[login]).length) throw new Error('Login jest już zajęty.');
       const member = crypto.randomUUID();
       db.run('INSERT INTO members(id,login,password_hash) VALUES(?,?,?)',[member,login,salt+':'+hash]);
       db.run(recordCreated,[member]);
-      db.run('INSERT INTO assignments VALUES(?,?)',[member,department]);
-      db.run('UPDATE invitations SET used_by=? WHERE token=?',[member,token]);
+      if(token){db.run('INSERT INTO assignments VALUES(?,?)',[member,department]);db.run('UPDATE invitations SET used_by=? WHERE token=?',[member,token]);}
+      else{const get=(q,p)=>{let r;db.each(q,p,v=>{r??=v;});return r;};const rec=registrationInput(get,member,declaration);if(!rec)throw Error('Wybierz dział.');recordDeclaration((q,p)=>db.run(q,p),member,rec);db.run(auditInsert,[member,member,'department_declared',JSON.stringify({departmentId:rec.departmentId})]);}
       return {value:member,changed:true};
     });
   } else {

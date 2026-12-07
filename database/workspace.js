@@ -1,3 +1,4 @@
+import {workflowSnapshot,workflowNotices} from './access-workflow.js';
 import {canModule,restrictLedger,newAccountNotices} from './modules.js';
 import { readAccessibility } from './accessibility.js';
 import { readAppearance } from './appearance.js';
@@ -129,8 +130,9 @@ export function enrichWorkspace(get,rows,actor,result){
  result.analytics=canModule(actor,'analytics')?analyticsSnapshot(rows,result):undefined;
  if(result.analytics&&!canModule(actor,'category-report'))result.analytics.categories=[];
  if(result.analytics&&!canModule(actor,'invoices')){delete result.analytics.invoiceRows;delete result.analytics.invoiceScope;}
+ result.accessWorkflow=workflowSnapshot(get,rows,actor);
  const read=new Set(rows('SELECT notification_key FROM notification_reads WHERE member_id=?',[actor.id]).map(r=>r.notification_key));
- result.notifications=[...notificationItems(result,result.calendarToday),...newAccountNotices(rows,actor)].map(item=>({...item,read:read.has(item.key)}));
+ result.notifications=[...notificationItems(result,result.calendarToday),...newAccountNotices(rows,actor),...workflowNotices(result.accessWorkflow,actor)].map(item=>({...item,read:read.has(item.key)}));
  return result;
 }
 export function markNotifications(run,actor,items,input){

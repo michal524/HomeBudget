@@ -1,3 +1,5 @@
+import {accessSchema,registrationInput,recordDeclaration,departmentCatalog,changeAccessRequest} from './database/access-workflow.js';
+import {notifyAccess} from './mail/access-notifications.js';
 import { installModules, moduleState, canModule, saveModules, restrictWorkspace, routeModule } from './database/modules.js';
 import { gmailMailer, emailAddress } from './mail/gmail.js';
 import { mailSchema, createMailSecurity } from './database/mail-security.js';
@@ -39,6 +41,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
   db.exec(mailSchema);
   db.exec('BEGIN IMMEDIATE');
   try{installModules((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),sql=>db.exec(sql));db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
+  db.exec(accessSchema);
   db.exec('DELETE FROM mail_challenges');
   const mail=createMailSecurity(db,mailer);
   const app = express.Router();
@@ -150,6 +153,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
       try{db.prepare('DELETE FROM password_resets WHERE digest=?').run(digest(token));}catch{}
     }).finally(()=>{pendingMail--;});
   });
+  app.get('/registration-departments',(_req,res)=>res.json(db.prepare(departmentCatalog).all()));
   for (const action of ['register', 'login']) {
     app.post('/' + action, throttle, async (req, res) => {
       const login = req.body?.login?.trim?.();
@@ -162,13 +166,16 @@ export function clubRouter({mailer=gmailMailer()}={}) {
       const hash = await derive(password, salt, 64);
       if (action === 'register') {
         member = { id: randomUUID(), login };
+        let declaration;
+        try{declaration=registrationInput(moduleGet,member.id,req.body);}catch(e){return res.status(e.status||400).json({error:e.message});}
         const added = atomic(() => {
           const result = db.prepare('INSERT INTO members(id,login,password_hash) VALUES(?,?,?) ON CONFLICT(login) DO NOTHING')
             .run(member.id, login, salt + ':' + hash.toString('hex'));
-          if (result.changes) db.prepare(recordCreated).run(member.id);
+          if (result.changes){db.prepare(recordCreated).run(member.id);recordDeclaration(moduleRun,member.id,declaration);if(declaration)audit(member.id,member.id,'department_declared',{departmentId:declaration.departmentId});}
           return result;
         });
         if (!added.changes) return res.status(409).json({error:'Ten login jest już zajęty.'});
+        if(declaration)await notifyAccess(moduleRows,moduleRun,mailer,{action:'register',departmentId:declaration.departmentId}).catch(()=>null);
       } else if (!member?.password_hash || blocked(member.id) || !timingSafeEqual(hash, Buffer.from(member.password_hash.split(':')[1], 'hex'))) {
         return res.status(401).json({error:'Sprawdź login i hasło.'});
       }
@@ -251,6 +258,20 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     next();
   });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
+  app.post('/access-workflow',async(req,res)=>{
+    let change;
+    try{change=atomic(()=>{
+      const result=changeAccessRequest(moduleGet,moduleRows,moduleRun,access(req.member),randomUUID(),req.body);
+      audit(req.member.id,result.targetId,'access_'+result.action,{requestId:result.id,departmentId:result.departmentId,status:result.status});
+      if(result.change)audit(req.member.id,result.targetId,'modules_changed',result.change);
+      return result;
+    });}catch(e){return res.status(e.status||400).json({error:e.message});}
+    const delivery=await notifyAccess(moduleRows,moduleRun,mailer,change).catch(()=>({sent:0,failed:1,skipped:0}));
+    // Do not return privileged snapshots after an asynchronous mail operation if the session changed.
+    const current=db.prepare('SELECT m.id,m.login,m.role FROM members m JOIN sessions s ON s.member_id=m.id WHERE s.token=? AND s.expires>?').get(sessionKey(req),Date.now());
+    if(!current||blocked(current.id))return res.status(401).json({error:'Zaloguj się ponownie.'});
+    res.json({...snapshot(current),workflowMail:delivery});
+  });
   app.post('/users/:id/modules',(req,res)=>{
     if(req.member.role!=='admin')return res.status(403).json({error:'Wymagane konto administratora.'});
     try{atomic(()=>{const change=saveModules(moduleGet,moduleRows,moduleRun,req.params.id,req.body);audit(req.member.id,req.params.id,'modules_changed',change);});}
