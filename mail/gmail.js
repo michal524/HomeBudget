@@ -1,6 +1,7 @@
 import {connect} from 'node:tls';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {dirname, isAbsolute, join} from 'node:path';
 
 // Deliberately narrow SMTP client: one recipient, plain text, fixed Gmail host,
 // implicit TLS, no attachments, no arbitrary headers, no TLS downgrade.
@@ -9,7 +10,15 @@ export function emailAddress(value){
  const s=value.trim().toLowerCase();
  return s.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(s)&&s.split('@')[0].length<=64&&!s.split('@')[0].startsWith('.')&&!s.split('@')[0].endsWith('.')&&!s.includes('..')?s:null;
 }
-export function smtpConfig(path=process.env.HOMEBUDGET_MAIL_CONFIG){
+// The managed server marker lives in the stable installation directory, not
+// in a versioned checkout. Older controllers may omit the SMTP variable.
+export function mailConfigPath(env=process.env){
+ const marker=env.HOMEBUDGET_RUNNING_FILE;
+ if(/^[a-f0-9]{64}$/.test(env.HOMEBUDGET_LOCAL_TOKEN||'')&&marker&&isAbsolute(marker))
+  return join(dirname(marker),'Poczta.json');
+ return env.HOMEBUDGET_MAIL_CONFIG;
+}
+export function smtpConfig(path=mailConfigPath()){
  if(!path)return null;
  try{
   const c=JSON.parse(readFileSync(path,'utf8').replace(/^\uFEFF/,''));
