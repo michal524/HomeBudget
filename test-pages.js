@@ -768,7 +768,7 @@ try {
   await switchAccount('admin@demo');
   await go('today');
   await page.screenshot({path:visualDir+'/04-pulpit.png',fullPage:true});
-  for(const [id,file] of [['users','05-uzytkownicy'],['invoices','06-faktury'],['analytics','07-analityka'],['access-workflow','08-wnioski'],['calendar','09-kalendarz'],['profile','10-profil']]){await go(id);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,id);await page.screenshot({path:visualDir+'/'+file+'.png',fullPage:true});}
+  for(const [id,file] of [['users','05-uzytkownicy'],['invoices','06-faktury'],['analytics','07-analityka'],['access-workflow','08-wnioski'],['calendar','09-kalendarz'],['profile','10-profil']]){await go(id);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,id);if(id==='invoices'&&await page.locator('.invoice-card').count()){assert.equal(await page.locator('.invoice-card').first().evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('.view-body .request-form').first().evaluate(e=>getComputedStyle(e).backgroundColor),'Invoice cards must use the panel surface');}await page.screenshot({path:visualDir+'/'+file+'.png',fullPage:true});}
   await go('users');await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:visualDir+'/11-uzytkownicy-mobile.png',fullPage:true});
   await page.setViewportSize({width:1280,height:800});await go('today');
   const personalUrl = new URL('osobisty.html', url).href;

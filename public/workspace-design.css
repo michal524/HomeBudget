@@ -181,3 +181,8 @@ html[data-contrast="high"] .nav-group a[aria-current=page]{border:2px solid var(
  .auth-register .auth-form label{gap:5px}
  .auth-register .auth-form .role-notice{font-size:.82rem}
 }
+
+/* Prevent the legacy personal-budget article:first-child rule from styling invoice cards. */
+.view-body .invoice-list .invoice-card{background:var(--surface);color:var(--ink)}
+.view-body .invoice-card .invoice-heading small{color:var(--sub)}
+html:not([data-strong-focus="true"]) #main-content-heading:focus:not(:focus-visible){outline:none}
