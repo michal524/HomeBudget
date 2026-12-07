@@ -55,7 +55,7 @@ export function EventCalendar({data,save}){
  <p role="status">{message}</p></section>
  <section className="request-form" aria-label="Lista nadchodzących wydarzeń"><h2>Najbliższe terminy</h2>{upcoming.length?<ul>{upcoming.map(row=><EventLine key={row.id} row={row}/>)}</ul>:<p>Brak nadchodzących wydarzeń.</p>}</section></>;
 }
-const notifyTypes={invoice:'Faktury',expense:'Wydatki',document:'Dokumenty',budget:'Budżet',event:'Kalendarz'};
+const notifyTypes={account:'Nowe konta',invoice:'Faktury',expense:'Wydatki',document:'Dokumenty',budget:'Budżet',event:'Kalendarz'};
 export function Notifications({items=[],mark,refresh,navigate}){
  const [filter,setFilter]=useState('all'),[type,setType]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[limit,setLimit]=useState(25);
  const unread=items.filter(i=>!i.read).length,visible=items.filter(i=>(filter!=='unread'||!i.read)&&(!type||i.type===type));

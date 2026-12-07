@@ -97,7 +97,7 @@ export function Invoices({data,save,navigate,openDocument}){
  const totals=invoiceTotals(rows,today),suppliers=(ledger.suppliers||[]).filter(s=>s.active);
  return <><section className="request-form" aria-label="Rejestr faktur i płatności"><div className="tool-heading"><h2>Rejestr faktur</h2>{ledger.canWrite&&<button type="button" disabled={busy||!ledger.eligible.length||!suppliers.length} onClick={()=>{setCreate(true);setOperation(null);}}>Dodaj fakturę</button>}</div>
  <p>Zakres: {scopes[ledger.scope]}. Płatności są rejestrem informacji, a nie przelewami bankowymi. Faktury są powiązane z zatwierdzonymi wydatkami.</p>
- {ledger.canWrite&&!suppliers.length&&<p className="role-notice">Najpierw dodaj aktywnego kontrahenta. <button className="secondary" type="button" onClick={()=>navigate('suppliers')}>Otwórz kontrahentów</button></p>}
+ {ledger.canWrite&&!suppliers.length&&<p className="role-notice">Najpierw dodaj aktywnego kontrahenta. {ledger.canManageSuppliers?<button className="secondary" type="button" onClick={()=>navigate('suppliers')}>Otwórz kontrahentów</button>:<span>Skontaktuj się z administratorem.</span>}</p>}
  {ledger.canWrite&&!ledger.eligible.length&&<p>Nie ma zatwierdzonych wydatków z kwotą dostępną do rejestracji faktury.</p>}
  {create&&<CreateInvoice ledger={ledger} today={today} apply={apply} busy={busy} close={()=>setCreate(false)}/>}
  <div className="history-filters"><label>Szukaj faktury<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setLimit(25);}} placeholder="Numer, kontrahent, dział…"/></label>

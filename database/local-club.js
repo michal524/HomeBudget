@@ -1,3 +1,4 @@
+import {moduleState,requireModule,saveModules,restrictWorkspace} from './modules.js';
 import { saveAccessibility } from './accessibility.js';
 import { saveAppearance } from './appearance.js';
 import { changeInvoice } from './invoices.js';
@@ -35,9 +36,12 @@ export function localClub(input) {
     const audit = (target,action,details) => db.run(auditInsert,[id,target,action,JSON.stringify(details)]);
     const get=(sql,params)=>rows(sql,params)[0];
     const run=(sql,params)=>db.run(sql,params);
-    const actor={id,role,permissions,departmentId:departmentId??null};
+    const actor={id,role,permissions,departmentId:departmentId??null,modules:moduleState(get,rows,id,role)};
+    if(input){const checks=[['invoice',String(input.invoice?.action||'').startsWith('supplier_')?'suppliers':'invoices'],['calendar','calendar'],['notificationRead','notifications'],['document','my-expenses'],['settlement','decision-history'],['correction','corrections'],['category','category-settings'],['categoryLimit','category-settings'],['period','periods'],['accountStatus','users'],['assignment','users'],['moduleAccess','users'],['department','departments'],['decision','decision-queue']];for(const [field,key] of checks)if(input[field])requireModule(actor,key);if(input.correction)requireModule(actor,'decision-history');}
     if(input?.downloadDocument) return {value:readDocument(get,actor,input.downloadDocument)};
-    if(input?.invoice){
+    if(input?.moduleAccess){
+      const {id:target,...change}=input.moduleAccess;const details=saveModules(get,rows,run,target,change);audit(target,'modules_changed',details);
+    }else if(input?.invoice){
       const change=changeInvoice(get,run,actor,crypto.randomUUID(),input.invoice,localToday());
       audit(null,change.action,change);
     }else if(input?.calendar){
@@ -107,6 +111,7 @@ export function localClub(input) {
       db.run(decideExpense,params);
       if (!db.getRowsModified()) throw new Error('Decyzja została już zapisana lub brakuje środków w budżecie albo limicie kategorii.');
     } else if (input) {
+      requireModule(actor,'my-expenses');
       if (!permissions.submit_expenses || !validRequest(input)) throw new Error('Sprawdź dane zgłoszenia.');
       checkPeriod(get,input.expectedPeriod);
       const category=resolveCategory(get,input.categoryId),expenseId=crypto.randomUUID();
@@ -116,8 +121,8 @@ export function localClub(input) {
     const updatedOwn = rows('SELECT * FROM member_profiles WHERE member_id=?',[id])[0];
     const updatedDept = rows('SELECT department_id FROM assignments WHERE member_id=?',[id])[0]?.department_id;
     const updatedPermissions = effectivePermissions(role,updatedDept,updatedOwn,rows(permissionQuery,[id])[0]);
-    const updatedActor={id,role,permissions:updatedPermissions};
-    const result=enrichWorkspace(get,rows,updatedActor,enrichDocumentState(get,rows,updatedActor,{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
+    const updatedActor={id,role,permissions:updatedPermissions,modules:moduleState(get,rows,id,role)};
+    const result=restrictWorkspace(enrichWorkspace(get,rows,updatedActor,enrichDocumentState(get,rows,updatedActor,{login,role,id,own:updatedOwn,permissions:updatedPermissions,period:get(activePeriod,[]),categories:rows(catalogQuery),
       dashboard:facultyDashboard(rows,role,updatedDept),
       corrections:role==='manager'?(updatedDept?rows(departmentCorrections,[updatedDept]):[]):role==='admin'||updatedPermissions.history==='all'?rows(allCorrections):updatedPermissions.history==='department'&&updatedDept?rows(scopedCorrections,[id,updatedDept]):rows(ownCorrections,[id]),
       categoryTotals:role==='admin'||updatedPermissions.budgets==='all'?rows(allCategoryTotals):updatedDept&&(role==='member'||updatedPermissions.budgets==='department')?rows(departmentCategoryTotals,[updatedDept]):undefined,
@@ -125,12 +130,12 @@ export function localClub(input) {
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:role==='manager'?[]:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
-        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login})) : [],
+        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login,modules:moduleState(get,rows,user.id,user.role)})) : [],
       audit:role === 'admin' ? rows(auditQuery) : undefined,
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,
       queue:updatedPermissions.decide_expenses ? rows(pendingQueue) : undefined,
-      legacy:role==='manager'?[]:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])}));
+      legacy:role==='manager'?[]:rows('SELECT purpose,cents,status FROM requests WHERE member_id=?',[id])})),updatedActor);
     if(input?.notificationRead){markNotifications(run,actor,result.notifications,input.notificationRead);for(const item of result.notifications)if(input.notificationRead.key==='all'||item.key===input.notificationRead.key)item.read=true;}
     return {value:result,changed:Boolean(input)};
   });

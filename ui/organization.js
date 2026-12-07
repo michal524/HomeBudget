@@ -1,3 +1,4 @@
+import {moduleLabels} from '../database/modules.js';
 export function unitName(value){
   if(typeof value!=='string')return value;
   return value.replace(/^Wydział Mechaniczny$/u,'Dział Mechaniczny').replace(/^Wydział /u,'Dział ');
@@ -29,6 +30,7 @@ export function auditFacts(row,departments=[],categories=[]){
   const scope=(all,own)=>all===true?'Cała organizacja':own===true?'Własny dział':all===false||own===false?'Brak dodatkowego dostępu':undefined;
   const yes=v=>typeof v==='boolean'?(v?'Tak':'Nie'):undefined;
   switch(row.action){
+    case 'modules_changed':add('Nadano',(d.added||[]).map(k=>moduleLabels[k]||k).join(', ')||'Brak');add('Odebrano',(d.removed||[]).map(k=>moduleLabels[k]||k).join(', ')||'Brak');break;
     case 'user_created':case 'user_updated':
       add('Rola',roleNames[d.role]||'Nieznana rola');if('departmentId'in d)add('Dział',department(d.departmentId));
       if(d.profileChanged===true)add('Profil','Zaktualizowano');

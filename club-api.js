@@ -1,3 +1,4 @@
+import { installModules, moduleState, canModule, saveModules, restrictWorkspace, routeModule } from './database/modules.js';
 import { gmailMailer, emailAddress } from './mail/gmail.js';
 import { mailSchema, createMailSecurity } from './database/mail-security.js';
 import { accessibilitySchema, saveAccessibility } from './database/accessibility.js';
@@ -36,6 +37,8 @@ export function clubRouter({mailer=gmailMailer()}={}) {
   db.exec(appearanceSchema);
   db.exec(accessibilitySchema);
   db.exec(mailSchema);
+  db.exec('BEGIN IMMEDIATE');
+  try{installModules((sql,params)=>db.prepare(sql).get(...params),(sql,params)=>db.prepare(sql).run(...params),sql=>db.exec(sql));db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
   db.exec('DELETE FROM mail_challenges');
   const mail=createMailSecurity(db,mailer);
   const app = express.Router();
@@ -77,6 +80,8 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     next();
   }
   const mustChange=id=>Boolean(db.prepare(requiresPasswordChange).get(id));
+  const moduleGet=(sql,params)=>db.prepare(sql).get(...params),moduleRows=(sql,params)=>db.prepare(sql).all(...params),moduleRun=(sql,params)=>db.prepare(sql).run(...params);
+  const access=member=>({...member,modules:moduleState(moduleGet,moduleRows,member.id,member.role)});
   function snapshot(member) {
     if(mustChange(member.id)) return {id:member.id,login:member.login,mustChangePassword:true};
     const {role} = db.prepare('SELECT role FROM members WHERE id=?').get(member.id);
@@ -104,12 +109,12 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     result.corrections = role==='manager' ? (dept?db.prepare(departmentCorrections).all(dept.department_id):[]) : role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
-      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id))}));
+      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id)),modules:moduleState(moduleGet,moduleRows,user.id,user.role)}));
       result.audit = db.prepare(auditQuery).all();
     }
-    const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor={id:member.id,role,permissions};
+    const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor=access({id:member.id,role,permissions});
     result.mailSecurity=mail.status(member.id);
-    return enrichWorkspace(get,rows,actor,enrichDocumentState(get,rows,actor,result));
+    return restrictWorkspace(enrichWorkspace(get,rows,actor,enrichDocumentState(get,rows,actor,result)),actor);
   }
   function issueSession(req,res,member){
       db.prepare(recordLogin).run(member.id);
@@ -240,7 +245,18 @@ export function clubRouter({mailer=gmailMailer()}={}) {
       return res.status(403).json({error:'Najpierw zmień hasło tymczasowe.',mustChangePassword:true});
     next();
   });
+  app.use((req,res,next)=>{
+    const actor=access(req.member),key=routeModule(req.path,req.body);
+    if(key&&(!canModule(actor,key)||(key==='corrections'&&!canModule(actor,'decision-history'))))return res.status(403).json({error:'Administrator nie przyznał dostępu do tego modułu.'});
+    next();
+  });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
+  app.post('/users/:id/modules',(req,res)=>{
+    if(req.member.role!=='admin')return res.status(403).json({error:'Wymagane konto administratora.'});
+    try{atomic(()=>{const change=saveModules(moduleGet,moduleRows,moduleRun,req.params.id,req.body);audit(req.member.id,req.params.id,'modules_changed',change);});}
+    catch(e){return res.status(e.status||400).json({error:e.message});}
+    res.json(snapshot(req.member));
+  });
   app.post('/mail/start',throttle,async(req,res)=>{
     const {purpose,email,currentPassword}=req.body||{},id=req.member.id;
     if(typeof currentPassword!=='string'||currentPassword.length<8||currentPassword.length>128)return res.status(400).json({error:'Podaj aktualne hasło.'});
@@ -461,7 +477,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
   const run=(sql,params)=>db.prepare(sql).run(...params);
   function documentActor(member) {
     const dept=get('SELECT department_id FROM assignments WHERE member_id=?',[member.id]);
-    return {...member,permissions:effectivePermissions(member.role,dept?.department_id,get('SELECT * FROM member_profiles WHERE member_id=?',[member.id]),get(permissionQuery,[member.id]))};
+    return access({...member,permissions:effectivePermissions(member.role,dept?.department_id,get('SELECT * FROM member_profiles WHERE member_id=?',[member.id]),get(permissionQuery,[member.id]))});
   }
   function documentFailure(res,error) { return res.status(error.status||500).json({error:error.status?error.message:'Nie udało się wykonać operacji na dokumentach.'}); }
   app.post('/requests/:id/documents',express.json({limit:'4200kb'}),(req,res)=>{

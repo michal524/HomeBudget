@@ -108,12 +108,14 @@ try {
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
   await page.getByLabel('Hasło').fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Utwórz konto'}).click();
-  await page.getByRole('heading',{name:unitName}).waitFor();
+  await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
+  assert.equal(await nav.locator('a[href="#invoices"]').count(),0);
+  assert.equal(await metrics.count(),0);
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
   await page.getByLabel('Hasło').fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Zaloguj się'}).click();
-  await page.getByRole('heading',{name:unitName}).waitFor();
+  await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
   await page.goto(invitationUrl);
   await page.getByText('Zaproszenie zostało wykorzystane lub nie istnieje w tej przeglądarce.').waitFor();
   await page.getByRole('button',{name:'Zamknij zaproszenie'}).click();
@@ -131,6 +133,11 @@ try {
   async function editEmployee(role,department) {
     await go('users');
     await userRow.getByRole('button',{name:'Edytuj konto test-pracownik'}).click();
+    if(await userRow.getByText('Nowe konto – oczekuje na nadanie dostępu.',{exact:false}).count()){
+      await userRow.getByRole('button',{name:'Zaznacz wszystkie moduły'}).click();
+      await userRow.getByRole('button',{name:'Zapisz dostęp do modułów'}).click();
+      await userRow.getByText('Zapisano dostęp do modułów.',{exact:true}).waitFor();
+    }
     await userRow.getByLabel('Dział',{exact:true}).selectOption(department);
     await userRow.getByLabel('Rola',{exact:true}).selectOption(role);
     await userRow.getByRole('button',{name:'Zapisz zmiany'}).click();
@@ -489,6 +496,11 @@ try {
   assert.match(temp,/^[a-f0-9]{32}$/);
   await page.getByRole('button',{name:'Utwórz konto użytkownika'}).click();
   await page.getByText('Utworzono konto nowy-kierownik.',{exact:false}).waitFor();
+  const newManagerRow=page.locator('.people li').filter({hasText:'nowy-kierownik'});
+  await newManagerRow.getByRole('button',{name:'Edytuj konto nowy-kierownik'}).click();
+  await newManagerRow.getByRole('button',{name:'Zaznacz wszystkie moduły'}).click();
+  await newManagerRow.getByRole('button',{name:'Zapisz dostęp do modułów'}).click();
+  await newManagerRow.getByText('Zapisano dostęp do modułów.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await login('nowy-kierownik',temp);
   await page.getByRole('heading',{name:'Ustaw własne hasło'}).waitFor();
