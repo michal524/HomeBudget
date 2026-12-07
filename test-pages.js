@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {readStoredZip} from './test/report-validation.js';
 import express from 'express';
 import { chromium } from 'playwright-core';
@@ -41,6 +41,25 @@ try {
   }
   await page.goto(url);
   await page.getByRole('heading',{name:'Zaloguj się'}).waitFor();
+  const visualDir='visual-review';await mkdir(visualDir,{recursive:true});
+  await page.setViewportSize({width:1366,height:768});
+  await page.getByLabel('Hasło',{exact:true}).fill('test-visibility');
+  await page.getByRole('button',{name:'Pokaż hasło'}).click();assert.equal(await page.getByLabel('Hasło',{exact:true}).getAttribute('type'),'text');
+  await page.getByRole('button',{name:'Ukryj hasło'}).click();assert.equal(await page.getByLabel('Hasło',{exact:true}).getAttribute('type'),'password');
+  await page.getByLabel('Hasło',{exact:true}).fill('');
+  await page.getByLabel('Hasło',{exact:true}).blur();
+  await page.screenshot({path:visualDir+'/01-logowanie.png',fullPage:true});
+  await page.getByRole('button',{name:'Załóż konto',exact:true}).click();
+  await page.getByLabel('Deklarowany dział / wydział').locator('option[value="architecture"]').waitFor({state:'attached'});
+  assert.equal(await page.locator('.auth-form').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:visualDir+'/02-rejestracja.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator('.auth-form').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:visualDir+'/03-rejestracja-mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'Mam już konto',exact:true}).click();
+  await page.setViewportSize({width:1280,height:800});
   assert.equal(await page.getByLabel('Cel zakupu').count(),0);
   await login('admin@demo','niepoprawne');
   await page.getByText('Sprawdź login i hasło.').waitFor();
@@ -106,14 +125,14 @@ try {
   const invitationUrl = await invitation.getAttribute('href');
   await invitation.click();
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
-  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByLabel('Hasło',{exact:true}).fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Utwórz konto'}).click();
   await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
   assert.equal(await nav.locator('a[href="#invoices"]').count(),0);
   assert.equal(await metrics.count(),0);
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
-  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByLabel('Hasło',{exact:true}).fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Zaloguj się'}).click();
   await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
   await page.goto(invitationUrl);
@@ -544,6 +563,7 @@ try {
   assert.ok((await appearancePanel.boundingBox()).height<180);
   await chooseAppearance('dark','blue');
   await checkAppearance('dark','blue');
+  await page.screenshot({path:visualDir+'/12-ciemny-profil.png',fullPage:true});
   assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 25, 25)');
   assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(36, 36, 36)');
   await go('today');
@@ -747,6 +767,10 @@ try {
   await page.reload();await accessCard.locator('summary').getByText('Zatwierdzony',{exact:true}).waitFor();
   await switchAccount('admin@demo');
   await go('today');
+  await page.screenshot({path:visualDir+'/04-pulpit.png',fullPage:true});
+  for(const [id,file] of [['users','05-uzytkownicy'],['invoices','06-faktury'],['analytics','07-analityka'],['access-workflow','08-wnioski'],['calendar','09-kalendarz'],['profile','10-profil']]){await go(id);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,id);if(id==='invoices'&&await page.locator('.invoice-card').count()){assert.equal(await page.locator('.invoice-card').first().evaluate(e=>getComputedStyle(e).backgroundColor),await page.locator('.view-body .request-form').first().evaluate(e=>getComputedStyle(e).backgroundColor),'Invoice cards must use the panel surface');}await page.screenshot({path:visualDir+'/'+file+'.png',fullPage:true});}
+  await go('users');await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:visualDir+'/11-uzytkownicy-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1280,height:800});await go('today');
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();
   await page.getByText('Wpis sprzed migracji').waitFor();

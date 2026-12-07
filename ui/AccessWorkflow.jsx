@@ -11,12 +11,12 @@ const actionLabels={create:'Utworzenie wniosku',save:'Zapis zmian',submit:'Przek
 export function RegistrationFields({load}){
  const [departments,setDepartments]=useState([]),[error,setError]=useState('');
  useEffect(()=>{let active=true;load().then(rows=>{if(active)setDepartments(rows);}).catch(()=>{if(active)setError('Nie udało się pobrać listy działów. Odśwież stronę.');});return()=>{active=false;};},[load]);
- return <><label>Imię<input name="first_name" autoComplete="given-name" maxLength={80} required/></label>
+ return <><div className="auth-section-title">Dane pracownika</div><label>Imię<input name="first_name" autoComplete="given-name" maxLength={80} required/></label>
  <label>Nazwisko<input name="last_name" autoComplete="family-name" maxLength={100} required/></label>
  <label>Adres e-mail<input name="email" type="email" autoComplete="email" maxLength={254} required/></label>
  <label>Stanowisko<input name="job_title" maxLength={120} required/></label>
- <label>Deklarowany dział / wydział<select name="departmentId" defaultValue="" required><option value="" disabled>Wybierz dział</option>{departments.map(d=><option key={d.id} value={d.id}>{unitName(d.name)}</option>)}</select></label>
- <p className="role-notice">Deklaracja nie daje dostępu do danych działu. Kierownik przygotuje wniosek, a administrator zatwierdzi przypisanie i dostęp. Adres bezpieczeństwa zweryfikujesz osobno w profilu.</p>{error&&<p role="alert">{error}</p>}</>;
+ <label className="auth-full">Deklarowany dział / wydział<select name="departmentId" defaultValue="" required><option value="" disabled>Wybierz dział</option>{departments.map(d=><option key={d.id} value={d.id}>{unitName(d.name)}</option>)}</select></label>
+ <p className="role-notice auth-full">Wybrany dział wymaga potwierdzenia przez administratora. Adres bezpieczeństwa zweryfikujesz później w profilu.</p>{error&&<p role="alert">{error}</p>}</>;
 }
 function GrantList({grants,setGrants,busy}){
  return <fieldset className="access-grants"><legend>Docelowa lista modułów pracownika</legend><p>Niezaznaczone moduły zostaną odebrane po zatwierdzeniu. Formularz nie zmienia roli.</p>
@@ -68,12 +68,12 @@ export function AccessWorkflow({data,save,refresh,local}){
  {w.canPropose&&<NewRequest people={people} save={apply} busy={busy}/>}
  <section className="request-form access-workflow-list" aria-label="Rejestr wniosków"><h2>Rejestr i historia wniosków</h2><label>Status wniosku<select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(20);}}><option value="all">Wszystkie statusy</option>{Object.entries(statusLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  {!visible.length&&<p>Brak wniosków w tym zakresie.</p>}
- {visible.slice(0,limit).map(r=><details key={r.id} className="access-request"><summary><strong>WNU/{shortId(r.id)} · {r.target_login}</strong> <span className="status">{statusLabels[r.status]}</span><small>{unitName(r.department)} · {when(r.updated_at)}</small></summary>
+ {visible.slice(0,limit).map(r=><details key={r.id} className="access-request"><summary><strong>WNU/{shortId(r.id)} · {r.target_login}</strong> <span className={'workflow-state '+r.status}>{statusLabels[r.status]}</span><small>{unitName(r.department)} · {when(r.updated_at)}</small></summary>
  <p>Wnioskodawca: {r.author_login}</p><p>Wnioskowane moduły: {labels(r.proposed)}</p><p className="access-reason">Uzasadnienie: {r.reason}</p>
  {r.approved!==null&&<p>Zatwierdzone moduły: {labels(r.approved)}</p>}{r.decision_reason&&<p className="access-reason">Uzasadnienie decyzji: {r.decision_reason}</p>}
  <button type="button" className="secondary" onClick={()=>{try{exportRequest(r,data.calendarToday);}catch(e){setError('Nie udało się wygenerować PDF.');}}}>Pobierz wniosek PDF</button>
  {w.canPropose&&<RequestEditor key={r.id+'-'+r.revision+'-'+(w.people.find(p=>p.id===r.target_id)?.modules.revision??'x')} r={r} person={w.people.find(p=>p.id===r.target_id)} admin={w.canDecide} save={apply} busy={busy}/>}
- <h3>Historia</h3><ol className="access-history">{r.history.map(h=><li key={h.id}><strong>{actionLabels[h.action]} · {statusLabels[h.status]}</strong><small>{h.actor} · {when(h.created_at)}</small><p>{labels(h.grants)}</p><p className="access-reason">{h.reason}</p></li>)}</ol>
+ <h3>Historia</h3><ol className="access-history workflow-timeline">{r.history.map(h=><li key={h.id}><strong>{actionLabels[h.action]} · {statusLabels[h.status]}</strong><small>{h.actor} · {when(h.created_at)}</small><p>{labels(h.grants)}</p><p className="access-reason">{h.reason}</p></li>)}</ol>
  </details>)}
  {visible.length>limit&&<button className="secondary" onClick={()=>setLimit(n=>n+20)}>Pokaż więcej wniosków</button>}</section></>;
 }

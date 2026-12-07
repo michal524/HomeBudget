@@ -11,7 +11,7 @@ import { EventCalendar, UpcomingEvents, Notifications, Profile } from './ui/Work
 import { organizationView, auditFacts } from './ui/organization.js';
 import { maxDocumentBytes } from './database/documents.js';
 import React, { useEffect, useState } from 'react';
-import { Pavilion } from './pavilion.jsx';
+import {AuthPassword} from './ui/AuthFields.jsx';
 const brandName='Budżet Twojej Organizacji';
 import { createRoot } from 'react-dom/client';
 import { Invitations, DemoEntry } from './demo-entry.jsx';
@@ -75,14 +75,14 @@ function Account({ signIn, recover, notice }) {
   }
   async function confirm(event){event.preventDefault();setBusy(true);setMessage('');try{const code=new FormData(event.currentTarget).get('code').trim();signIn(await api('/login-code',{challenge:challenge.challenge,code,recovery:useRecovery}));}catch(error){setMessage(error.message);}finally{setBusy(false);}}
   if(challenge)return <section className="account"><h2>Dodatkowa weryfikacja logowania</h2><p>{challenge.sent?'Kod wysłano na zweryfikowany adres bezpieczeństwa.':'Nie udało się wysłać kodu. Użyj wcześniej zapisanego kodu awaryjnego.'}</p><p>Kod e-mail jest ważny 5 minut. Maksymalnie 5 prób.</p><form onSubmit={confirm}><label>{useRecovery?'Kod awaryjny':'Kod z e-maila'}<input key={String(useRecovery)} name="code" autoComplete="one-time-code" inputMode={useRecovery?'text':'numeric'} pattern={useRecovery?'[a-f0-9]{32}':'[0-9]{8}'} maxLength={useRecovery?32:8} required/></label><button disabled={busy}>Zweryfikuj i zaloguj się</button></form><div className="tool-actions"><button className="secondary" disabled={busy} onClick={()=>{setUseRecovery(!useRecovery);setMessage('');}}>{useRecovery?'Użyj kodu e-mail':'Użyj kodu awaryjnego'}</button><button className="secondary" disabled={busy} onClick={()=>{setChallenge(null);setMessage('');}}>Wróć do logowania</button></div><p role="alert">{message}</p></section>;
-  return <section className="account"><h2>{register ? 'Nowe konto pracownika' : 'Zaloguj się do organizacji'}</h2>
-    <form onSubmit={submit}><label>Login<input autoComplete="username" required minLength="3" maxLength="48" name="login"/></label>
-    <label>Hasło<input autoComplete={register ? 'new-password' : 'current-password'} type="password" required minLength="8" maxLength="128" name="password"/></label>
+  return <section className={'account auth-account '+(register?'auth-register':'auth-login')}><div className="auth-intro"><span className="auth-kicker">{register?'Rejestracja':'Logowanie'}</span><h2>{register ? 'Nowe konto pracownika' : 'Zaloguj się do organizacji'}</h2><p>{register?'Uzupełnij dane i wybierz swój dział.':'Wprowadź dane swojego konta, aby otworzyć panel.'}</p></div>
+    <form className="auth-form" onSubmit={submit}><label>Login<input autoComplete="username" required minLength="3" maxLength="48" name="login"/></label>
+    <AuthPassword key={String(register)} register={register}/>
     {register&&<RegistrationFields load={registrationDepartments}/>}
     <button disabled={busy}>{register ? 'Utwórz konto' : 'Zaloguj się'}</button></form>
-    <button className="secondary" onClick={()=>{setRegister(!register);setMessage('');}}>{register ? 'Mam już konto' : 'Załóż konto'}</button>
-    <button className="secondary" onClick={recover}>Nie pamiętam hasła</button>
-    <p role="status">{message || notice}</p></section>;
+    <div className="auth-links"><span>{register?'Masz już konto?':'Nie masz jeszcze konta?'}</span><button type="button" className="secondary auth-link" disabled={busy} onClick={()=>{setRegister(!register);setMessage('');}}> {register ? 'Mam już konto' : 'Załóż konto'}</button></div>
+    {!register&&<button type="button" className="secondary auth-recover" onClick={recover}>Nie pamiętam hasła</button>}
+    <p className="auth-message" role="status">{message || (!register?notice:'')}</p></section>;
 }
 
 function Budget({ data, save, documents, summaryOnly=false }) {
@@ -574,14 +574,14 @@ function workspaceGroups(data) {
 }
 function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
-    <div className="nav-identity"><span className="nav-caption">PANEL UŻYTKOWNIKA</span><strong>{roles[data.role]}</strong>{data.department&&<small>{data.department.name}</small>}</div>
+    <div className="nav-identity"><span className="nav-caption">TWÓJ OBSZAR PRACY</span><div className="nav-role"><span className="nav-avatar" aria-hidden="true"><NavigationIcon name="person"/></span><div><strong>{roles[data.role]}</strong>{data.department&&<small>{data.department.name}</small>}</div></div></div>
     {groups.filter(([,links])=>links.length).map(([label,links])=><div className="nav-group" key={label}><span className="nav-caption">{label}</span>{links.map(([id,text,icon,count])=><a key={id} href={'#'+id} aria-current={active===id?'page':undefined} onClick={e=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();navigate(id);}}><NavigationIcon name={icon}/><span>{text}</span>{count>0&&<span className="nav-count">{count}</span>}</a>)}</div>)}
   </nav>;
 }
 function QuickLinks({data,groups,navigate}){
-  const wanted=data.role==='admin'?['users','departments','category-settings','audit']:data.role==='treasurer'?['decision-queue','decision-history','budget-report','category-report']:data.role==='manager'?['budget-report','decision-history','category-report','archives']:['my-expenses','decision-history','category-report','archives'];
+  const wanted=data.role==='admin'?['access-workflow','users','departments','audit']:data.role==='treasurer'?['decision-queue','invoices','budget-report','decision-history']:data.role==='manager'?['access-workflow','budget-report','decision-history','category-report']:['my-expenses','invoices','calendar','access-workflow'];
   const links=groups.flatMap(([,items])=>items).filter(([id])=>wanted.includes(id));
-  return links.length>0&&<section className="quick-section" aria-label="Szybkie działania"><h2>Szybkie działania</h2><div className="quick-links">{links.map(([id,label,icon,count])=><button type="button" className="quick-link" key={id} onClick={()=>navigate(id)}><NavigationIcon name={icon}/><span>{label}{count>0&&<small>{count} oczekujących</small>}</span><span aria-hidden="true">›</span></button>)}</div></section>;
+  return links.length>0&&<section className="quick-section" aria-label="Szybkie działania"><h2>Szybkie działania</h2><div className="quick-links">{links.map(([id,label,icon,count])=><button type="button" className="quick-link" key={id} onClick={()=>navigate(id)}><span className="quick-icon"><NavigationIcon name={icon}/></span><span>{label}{count>0&&<small>{count} oczekujących</small>}</span><span aria-hidden="true">›</span></button>)}</div></section>;
 }
 function Club() {
   const [route,setRoute]=useState(()=>location.hash.slice(1)||'today');
@@ -658,11 +658,11 @@ function Club() {
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
     reset:async(id,sendEmail=false)=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return {token};}const result=await api('/users/'+id+'/reset',{sendEmail});setData(result.data);return result;}
   }:null;
-  return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
+  return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className={'app-header'+(workspace?'':' guest-header')}><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
     {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button>{canModule(data,'notifications')&&<button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button>}<button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
     {data&&!entry&&<button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data} groups={groups} active={active} navigate={navigate}/>}<div className={workspace?'workspace-content':'access-content'} data-view={workspace?active:undefined}>
-    <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1 id="main-content-heading" tabIndex={-1}>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
+    <div className={'page-title'+(!workspace?' auth-brand':'')}>{!workspace&&<div className="auth-brand-label"><i className="brand-mark" aria-hidden="true"/> <span>Panel organizacji</span></div>}{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1 id="main-content-heading" tabIndex={-1}>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<><p className="auth-tagline">Wszystko, czego potrzebujesz do zarządzania budżetem i pracą organizacji.</p><div className="auth-features">{[['wallet','Finanse','Budżety, wydatki i faktury'],['file','Dokumenty','Wnioski, decyzje i rozliczenia'],['calendar','Organizacja','Terminy i współpraca']].map(([icon,label,detail])=><div key={label} className="auth-feature"><span className="auth-feature-icon"><NavigationIcon name={icon}/></span><div><strong>{label}</strong><small>{detail}</small></div></div>)}</div><div className="auth-brand-foot"><NavigationIcon name="check"/><span>Dostęp zgodny z rolą i uprawnieniami</span></div></>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
     {error&&<p role="alert">{error}</p>}
     {workspace&&data.period&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {workspace?<div className="view-body" key={data.id+'-'+active}>

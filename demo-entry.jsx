@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import {AuthPassword} from './ui/AuthFields.jsx';
 import {RegistrationFields} from './ui/AccessWorkflow.jsx';
 import { demoAccounts, enterDemo, inviteDepartment, issueInvite, demoRegistrationDepartments } from './database/demo-accounts.js';
 
@@ -40,18 +41,18 @@ export function DemoEntry({ token, signedIn, cancel, recover, notice }) {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section className="account"><h2>{token ? 'Rejestracja z zaproszenia' : register?'Nowe konto pracownika':'Zaloguj się'}</h2>
+  return <section className={'account auth-account '+(register?'auth-register':'auth-login')}><div className="auth-intro"><span className="auth-kicker">Wersja demonstracyjna</span><h2>{token ? 'Rejestracja z zaproszenia' : register?'Nowe konto pracownika':'Zaloguj się'}</h2><p>{register?'Wypełnij formularz, aby utworzyć konto.':token?'Utwórz konto z zaproszenia.':'Otwórz swój panel organizacji.'}</p></div>
     {department && <p>Twój dział: <strong>{department}</strong></p>}
-    {(!token || department) && <form onSubmit={submit}>
+    {(!token || department) && <form className="auth-form" onSubmit={submit}>
       <label>Login<input name="login" autoComplete="username" required minLength="3" maxLength="48"/></label>
-      <label>Hasło<input name="password" type="password" autoComplete={token||register ? 'new-password' : 'current-password'} required minLength="8" maxLength="128"/></label>
+      <AuthPassword key={String(token||register)} register={Boolean(token||register)}/>
       {register&&!token&&<RegistrationFields load={demoRegistrationDepartments}/>}
       <button disabled={busy}>{token||register ? 'Utwórz konto' : 'Zaloguj się'}</button>
     </form>}
-    {!token&&<button className="secondary" disabled={busy} onClick={()=>{setRegister(!register);setMessage('');}}>{register?'Mam już konto':'Załóż konto'}</button>}
-    {!token && <details><summary>Dane do testowania</summary>
+    {!token&&<div className="auth-links"><span>{register?'Masz już konto?':'Nie masz jeszcze konta?'}</span><button type="button" className="secondary auth-link" disabled={busy} onClick={()=>{setRegister(!register);setMessage('');}}>{register?'Mam już konto':'Załóż konto'}</button></div>}
+    {!token && !register && <details className="demo-credentials"><summary>Dane do testowania</summary>
       <ul>{demoAccounts.map(account=><li key={account.id}>{account.label}<strong>{account.login}</strong></li>)}</ul>
       <p>Hasło kont testowych: <strong>BudzetDemo1</strong></p></details>}
-    {!token && <button className="secondary" onClick={recover}>Nie pamiętam hasła</button>}
-    <p role="status">{message || notice}</p>{token && <button className="secondary" onClick={cancel}>Zamknij zaproszenie</button>}</section>;
+    {!token && !register && <button type="button" className="secondary auth-recover" onClick={recover}>Nie pamiętam hasła</button>}
+    <p className="auth-message" role="status">{message || (!register?notice:'')}</p>{token && <button className="secondary" onClick={cancel}>Zamknij zaproszenie</button>}</section>;
 }
