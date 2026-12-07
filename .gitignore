@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Local organization accounts and budgets
 .club-data/
+
+# Local SMTP secret
+Poczta.json

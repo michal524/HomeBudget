@@ -1,3 +1,4 @@
+import { MailSecurity } from './ui/MailSecurity.jsx';
 import { Today } from './ui/Today.jsx';
 import { AccessibilitySettings, useAccessibility } from './ui/Accessibility.jsx';
 import { AppearanceSettings, useAppearance } from './ui/Appearance.jsx';
@@ -30,7 +31,7 @@ async function api(path = '', input) {
   return result;
 }
 
-export function ResetForm({ reset, close }) {
+export function ResetForm({ reset, close, sendReset }) {
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   async function submit(event) {
@@ -41,7 +42,14 @@ export function ResetForm({ reset, close }) {
     try { await reset(values.get('token').trim(),values.get('password')); close('Hasło zmienione. Zaloguj się ponownie.'); }
     catch(error) { setMessage(error.message); } finally { setBusy(false); }
   }
-  return <section className="account"><h2>Odzyskiwanie dostępu</h2><p>Poproś administratora o jednorazowy kod (ważny 15 minut).</p>
+  async function send(event){
+    event.preventDefault();setBusy(true);setMessage('');
+    try{const result=await sendReset(Object.fromEntries(new FormData(event.currentTarget)));setMessage(result.message);}
+    catch(error){setMessage(error.message);}finally{setBusy(false);}
+  }
+  return <section className="account"><h2>Odzyskiwanie dostępu</h2>
+    {sendReset&&<><p>Podaj login i zweryfikowany adres bezpieczeństwa. Jeżeli są prawidłowe, otrzymasz kod pocztą.</p><form onSubmit={send}><label>Login do odzyskania<input name="login" autoComplete="username" required maxLength="48"/></label><label>Zweryfikowany e-mail<input name="email" type="email" autoComplete="email" required maxLength="254"/></label><button disabled={busy}>Wyślij kod resetowania</button></form><hr/></>}
+    <p>Wpisz kod otrzymany pocztą lub awaryjnie od administratora (ważny 15 minut).</p>
     <form onSubmit={submit}><label>Kod resetowania<input name="token" autoComplete="off" required minLength="64" maxLength="64"/></label>
       <label>Nowe hasło<input name="password" type="password" autoComplete="new-password" required minLength="8" maxLength="128"/></label>
       <label>Powtórz hasło<input name="repeat" type="password" autoComplete="new-password" required minLength="8" maxLength="128"/></label>
@@ -50,16 +58,19 @@ export function ResetForm({ reset, close }) {
 }
 function Account({ signIn, recover, notice }) {
   const [register,setRegister] = useState(false);
+  const [challenge,setChallenge]=useState(null),[useRecovery,setUseRecovery]=useState(false);
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   async function submit(event) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
-    try { signIn(await api(register ? '/register' : '/login', values)); }
+    try { const result=await api(register ? '/register' : '/login', values);if(result.mailChallenge){setChallenge(result);setUseRecovery(!result.sent);setMessage('');}else signIn(result); }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
+  async function confirm(event){event.preventDefault();setBusy(true);setMessage('');try{const code=new FormData(event.currentTarget).get('code').trim();signIn(await api('/login-code',{challenge:challenge.challenge,code,recovery:useRecovery}));}catch(error){setMessage(error.message);}finally{setBusy(false);}}
+  if(challenge)return <section className="account"><h2>Dodatkowa weryfikacja logowania</h2><p>{challenge.sent?'Kod wysłano na zweryfikowany adres bezpieczeństwa.':'Nie udało się wysłać kodu. Użyj wcześniej zapisanego kodu awaryjnego.'}</p><p>Kod e-mail jest ważny 5 minut. Maksymalnie 5 prób.</p><form onSubmit={confirm}><label>{useRecovery?'Kod awaryjny':'Kod z e-maila'}<input key={String(useRecovery)} name="code" autoComplete="one-time-code" inputMode={useRecovery?'text':'numeric'} pattern={useRecovery?'[a-f0-9]{32}':'[0-9]{8}'} maxLength={useRecovery?32:8} required/></label><button disabled={busy}>Zweryfikuj i zaloguj się</button></form><div className="tool-actions"><button className="secondary" disabled={busy} onClick={()=>{setUseRecovery(!useRecovery);setMessage('');}}>{useRecovery?'Użyj kodu e-mail':'Użyj kodu awaryjnego'}</button><button className="secondary" disabled={busy} onClick={()=>{setChallenge(null);setMessage('');}}>Wróć do logowania</button></div><p role="alert">{message}</p></section>;
   return <section className="account"><h2>{register ? 'Nowe konto pracownika' : 'Zaloguj się do organizacji'}</h2>
     <form onSubmit={submit}><label>Login<input autoComplete="username" required minLength="3" maxLength="48" name="login"/></label>
     <label>Hasło<input autoComplete={register ? 'new-password' : 'current-password'} type="password" required minLength="8" maxLength="128" name="password"/></label>
@@ -246,7 +257,7 @@ function Users({ data, update, changeStatus, reset }) {
   async function manage(user,action) {
     setBusy(true); setMessage(''); setResetCode('');
     try {
-      if (action === 'reset') { setResetCode(await reset(user.id)); setMessage('Wygenerowano kod dla '+user.login+'.'); }
+      if (action === 'reset'||action==='reset-email') { const result=await reset(user.id,action==='reset-email');setResetCode(result.token||'');setMessage(result.sent?'Wysłano kod resetowania pocztą.':'Wygenerowano kod dla '+user.login+'.'); }
       else { await changeStatus(user.id,!user.blocked); setMessage(user.blocked?'Odblokowano konto.':'Zablokowano konto i zakończono jego sesje.'); }
       setConfirm(null);
     } catch(error) { setMessage(error.message); } finally { setBusy(false); }
@@ -260,8 +271,9 @@ function Users({ data, update, changeStatus, reset }) {
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <div className="account-actions"><button type="button" className="secondary" disabled={busy || user.id===data.id} onClick={()=>setConfirm({id:user.id,action:'status'})}>{user.blocked?'Odblokuj konto':'Zablokuj konto'}</button>
+        {data.mailSecurity?.configured&&user.mailVerified&&<button type="button" className="secondary" disabled={busy||user.blocked} onClick={()=>setConfirm({id:user.id,action:"reset-email"})}>Wyślij kod resetowania e-mailem</button>}
         <button type="button" className="secondary" disabled={busy || user.blocked} onClick={()=>setConfirm({id:user.id,action:'reset'})}>Wygeneruj kod resetowania</button>
-        {confirm?.id===user.id && <div><p>{confirm.action==='reset'?'Wygenerować jednorazowy kod?':user.blocked?'Odblokować konto?':'Zablokować konto i zakończyć jego sesje?'}</p><button disabled={busy} onClick={()=>manage(user,confirm.action)}>Potwierdź</button> <button className="secondary" disabled={busy} onClick={()=>setConfirm(null)}>Anuluj operację</button></div>}</div>}
+        {confirm?.id===user.id && <div><p>{confirm.action==='reset-email'?'Wysłać kod na zweryfikowany adres?':confirm.action==='reset'?'Wygenerować awaryjny jednorazowy kod?':user.blocked?'Odblokować konto?':'Zablokować konto i zakończyć jego sesje?'}</p><button disabled={busy} onClick={()=>manage(user,confirm.action)}>Potwierdź</button> <button className="secondary" disabled={busy} onClick={()=>setConfirm(null)}>Anuluj operację</button></div>}</div>}
       {editing===user.id && <form className="user-edit" onSubmit={e=>submit(e,user)}>
         <label>Imię<input name="first_name" maxLength="80" defaultValue={user.first_name || ''}/></label>
         <label>Nazwisko<input name="last_name" maxLength="100" defaultValue={user.last_name || ''}/></label>
@@ -316,7 +328,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {supplier_create:'Dodanie kontrahenta',supplier_update:'Edycja kontrahenta',supplier_status:'Zmiana statusu kontrahenta',invoice_create:'Rejestracja faktury',invoice_void:'Anulowanie faktury',payment_add:'Rejestracja płatności',payment_reverse:'Odwrócenie zapisu płatności',profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
+const auditLabels = {mail_verify:'Weryfikacja adresu bezpieczeństwa',mail_enable:'Włączenie kodów logowania',mail_disable:'Wyłączenie kodów logowania',mail_login_verified:'Logowanie z kodem e-mail',mail_recovery_used:'Użycie kodu awaryjnego',mail_owner_recovery:'Odzyskanie przez właściciela instalacji',password_reset_completed:'Zresetowano hasło',supplier_create:'Dodanie kontrahenta',supplier_update:'Edycja kontrahenta',supplier_status:'Zmiana statusu kontrahenta',invoice_create:'Rejestracja faktury',invoice_void:'Anulowanie faktury',payment_add:'Rejestracja płatności',payment_reverse:'Odwrócenie zapisu płatności',profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
 function Audit({rows=[],departments=[],categories=[]}) {
   const [query,setQuery]=useState(''),[action,setAction]=useState(''),[limit,setLimit]=useState(15);
   const items=rows.map(row=>({row,facts:auditFacts(row,departments,categories),label:auditLabels[row.action]||'Inna operacja'}));
@@ -638,7 +650,7 @@ function Club() {
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
-    reset:async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;}const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}
+    reset:async(id,sendEmail=false)=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return {token};}const result=await api('/users/'+id+'/reset',{sendEmail});setData(result.data);return result;}
   }:null;
   return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
     {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
@@ -655,7 +667,7 @@ function Club() {
       {active==='calendar'&&<EventCalendar data={data} save={input=>workspaceSave('/calendar','calendar',input)}/>}
       {active==='notifications'&&<Notifications items={data.notifications} mark={input=>workspaceSave('/notifications/read','notificationRead',input)} refresh={refreshWorkspace} navigate={navigate}/>}
       {active==='accessibility'&&<AccessibilitySettings preferences={data.accessibility} save={input=>workspaceSave('/accessibility','accessibility',input)}/>}
-      {active==='profile'&&<><AppearanceSettings appearance={data.appearance} save={input=>workspaceSave('/appearance','appearance',input)}/><Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/></>}
+      {active==='profile'&&<><AppearanceSettings appearance={data.appearance} save={input=>workspaceSave('/appearance','appearance',input)}/><Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/><MailSecurity status={data.mailSecurity} contact={data.own?.email} start={input=>api('/mail/start',input)} finish={async input=>{const result=await api('/mail/finish',input);setData(result.data);return result;}}/></>}
       {active==='my-expenses'&&data.role==='member'&&<Budget data={data} save={save} documents={documents}/>}
       {active==='decision-queue'&&data.role==='treasurer'&&<Treasury data={data} decide={decide} correct={correct} documents={documents}/>}
       {active==='users'&&usersProps&&<div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users {...usersProps}/>{local&&<Invitations departments={data.departments}/>}</div>}
@@ -672,7 +684,7 @@ function Club() {
       {active==='corrections'&&<CorrectionHistory rows={data.corrections}/>}
       {active==='archives'&&<Archive rows={data.archives}/>}
       {active==='legacy'&&<section className="request-form"><h2>Wcześniejsze zgłoszenia</h2><ul>{data.legacy.map((row,i)=><li key={i}>{row.purpose} · {statuses[row.status]} · {money(row.cents)}</li>)}</ul></section>}
-    </div>:entry?<DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/>:data?.mustChangePassword?<FirstPassword change={changeFirstPassword}/>:data===null?(recover?<ResetForm reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/>:local?<DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/>:<Account signIn={value=>{navigate('today',true);setData(value);}} recover={()=>setRecover(true)} notice={notice}/>):!error&&<p role="status">Wczytywanie budżetu…</p>}
+    </div>:entry?<DemoEntry token={entry} signedIn={closeEntry} cancel={closeEntry}/>:data?.mustChangePassword?<FirstPassword change={changeFirstPassword}/>:data===null?(recover?<ResetForm sendReset={local?undefined:input=>api('/email-reset',input)} reset={(token,password)=>local?resetDemoPassword(token,password):api('/reset-password',{token,password})} close={closeRecovery}/>:local?<DemoEntry signedIn={closeEntry} recover={()=>setRecover(true)} notice={notice}/>:<Account signIn={value=>{navigate('today',true);setData(value);}} recover={()=>setRecover(true)} notice={notice}/>):!error&&<p role="status">Wczytywanie budżetu…</p>}
     {workspace&&!installed&&<footer><a href="./osobisty.html">Poprzednia wersja · budżet osobisty</a></footer>}</div></main></>;
 }
 

@@ -35,3 +35,6 @@ $state = Get-Content -Raw (Join-Path $root 'state.json') | ConvertFrom-Json
 ```
 
 Po komunikacie `Aktualizator odświeżony.` uruchom `Uruchom.bat`. Nie pokazuj zawartości state.json innym osobom (zawiera lokalny token kontrolny). Nowy aktualizator używa `.operation-lock.sqlite` — to osobny plik synchronizacji; nie usuwaj go. Blokada transakcji zwalnia się automatycznie po zakończeniu procesu. Nie oznacza to automatycznego cofania nieukończonych migracji. Jeśli istnieje `pending.json`, najpierw zakończ odzyskiwanie poprzedniej wersji według instrukcji. Dawny katalog `.operation-lock` nie zawiera informacji o właścicielu, dlatego nowy aktualizator nie usuwa go samodzielnie: po restarcie komputera i sprawdzeniu, że nie pracuje żaden stary skrypt, można usunąć tylko ten katalog. Nie uruchamiaj równolegle starych kopii aktualizatora. Kolejne udane aktualizacje automatycznie odświeżają stabilny plik aktualizatora.
+
+## Poczta systemowa
+Konfiguracja i procedura awaryjna: [INSTRUKCJA-POCZTA.md](INSTRUKCJA-POCZTA.md). Poczta.json umieść w stabilnym katalogu instalacji, nigdy w repozytorium ani katalogu Wersje. Po zmianie konfiguracji zatrzymaj i uruchom serwer.

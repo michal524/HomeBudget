@@ -74,7 +74,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
   };
   const pathFor=id=>{ensure(idPattern.test(id),'Nieprawidłowy identyfikator wersji.');return join(releases,id);};
   const backupPath=name=>{ensure(backupPattern.test(name),'Nieprawidłowy identyfikator kopii.');return join(backups,name);};
-  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active,HOMEBUDGET_RUNNING_FILE:runningFile});
+  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active,HOMEBUDGET_RUNNING_FILE:runningFile,HOMEBUDGET_MAIL_CONFIG:join(home,'Poczta.json')});
   async function control(s,action='status'){
     try{
       const response=await fetch(url+'/api/local-control/'+action,{method:action==='stop'?'POST':'GET',headers:{'X-HomeBudget-Control':s.token},signal:AbortSignal.timeout(1500)});
@@ -293,6 +293,12 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
         ensure(existsSync(dbPath),'Najpierw uruchom aplikację i zarejestruj konto.');
         return command(process.execPath,['first-admin.js',login],{cwd:pathFor(s.active),env:env(s)});
       }
+      if(action==='recover-mail'){
+        ensure(typeof login==='string'&&/^[\p{L}\p{N}_.-]{3,48}$/u.test(login),'Podaj prawidłowy login.');
+        ensure(await confirm('Operacja właściciela instalacji: usunie zweryfikowany adres i kody logowania wybranego konta, zakończy sesje i wygeneruje kod resetowania. Wpisz ODZYSKAJ: ','ODZYSKAJ'),'Anulowano.');
+        ensure(existsSync(dbPath),'Brak bazy danych.');await stop(s);backup();
+        return command(process.execPath,['local/recover-mail.mjs',login],{cwd:pathFor(s.active),env:{...env(s),HOMEBUDGET_OWNER_RECOVERY:'confirmed'}});
+      }
       if(action==='info'){console.log('Katalog: '+home+'\nBaza: '+dbPath+'\nWersja: '+s.active+'\nAdres: '+url+'\nSerwer: '+((await control(s)).body?.ready?'działa':'nie działa')+'\nPoprzednia wersja: '+(s.previous?.release||'brak'));return;}
       throw new Error('Nieznane polecenie.');
     }finally{releaseLock();}
@@ -303,8 +309,8 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const action=process.argv[2]||'info';
   let prompt;
   try{
-    if(['rollback','restore','admin'].includes(action))prompt=createInterface({input:stdin,output:stdout});
-    const login=action==='admin'?await prompt.question('Login zarejestrowanego administratora: '):'';
+    if(['rollback','restore','admin','recover-mail'].includes(action))prompt=createInterface({input:stdin,output:stdout});
+    const login=action==='admin'?await prompt.question('Login zarejestrowanego administratora: '):action==='recover-mail'?await prompt.question('Login konta do awaryjnego odzyskania: '):'';
     await controller(defaultRoot()).run(action,{login,choose:async question=>prompt.question(question),confirm:async(question,expected='COFNIJ')=>(await prompt.question(question)).trim()===expected});
   }catch(error){console.error('Błąd: '+error.message);process.exitCode=1;}
   finally{prompt?.close();}

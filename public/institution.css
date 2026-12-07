@@ -664,3 +664,5 @@ html[data-contrast="high"] .calendar-day.current small{background:var(--surface)
 .accessibility-controls>label,.accessibility-checks,.accessibility-checks label{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .accessibility-checks input{flex:none}
 .accessibility-controls button{max-width:100%;white-space:normal}
+
+.mail-security .tool-actions{flex-wrap:wrap}.mail-recovery-codes{margin:12px 0;padding:14px;border:2px solid var(--theme-warningBorder);border-radius:8px;background:var(--theme-warningBg);color:var(--ink)}.mail-recovery-codes ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 12px}.mail-recovery-codes li{display:block;overflow-wrap:anywhere}.mail-recovery-codes code{font-size:.84rem;user-select:all;white-space:normal}.mail-security [role=alert]:empty,.mail-security [role=status]:empty{display:none}.account hr{border:0;border-top:1px solid var(--line);margin:16px 0}

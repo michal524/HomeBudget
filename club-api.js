@@ -1,3 +1,5 @@
+import { gmailMailer, emailAddress } from './mail/gmail.js';
+import { mailSchema, createMailSecurity } from './database/mail-security.js';
 import { accessibilitySchema, saveAccessibility } from './database/accessibility.js';
 import { appearanceSchema, saveAppearance } from './database/appearance.js';
 import { invoiceSchema, changeInvoice } from './database/invoices.js';
@@ -19,7 +21,7 @@ import { promisify } from 'node:util';
 import { schema, departmentSchema, departmentChange, departmentQuery, employeeExpenses, allBudgets, decisionHistory, departmentHistory, pendingQueue, addExpense, decideExpense, decisionParams, validRequest } from './database/club.js';
 
 const derive = promisify(scrypt);
-export function clubRouter() {
+export function clubRouter({mailer=gmailMailer()}={}) {
   const directory = new URL('./.club-data/', import.meta.url);
   mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(process.env.CLUB_DB_PATH || new URL('budget.sqlite', directory));
@@ -33,6 +35,9 @@ export function clubRouter() {
   db.exec(invoiceSchema);
   db.exec(appearanceSchema);
   db.exec(accessibilitySchema);
+  db.exec(mailSchema);
+  db.exec('DELETE FROM mail_challenges');
+  const mail=createMailSecurity(db,mailer);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
   app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
@@ -99,12 +104,47 @@ export function clubRouter() {
     result.corrections = role==='manager' ? (dept?db.prepare(departmentCorrections).all(dept.department_id):[]) : role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
-      result.users = db.prepare(directoryQuery).all();
+      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id))}));
       result.audit = db.prepare(auditQuery).all();
     }
     const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor={id:member.id,role,permissions};
+    result.mailSecurity=mail.status(member.id);
     return enrichWorkspace(get,rows,actor,enrichDocumentState(get,rows,actor,result));
   }
+  function issueSession(req,res,member){
+      db.prepare(recordLogin).run(member.id);
+      const token = randomBytes(32).toString('hex');
+      const lifetime = 8 * 60 * 60 * 1000;
+      db.prepare('DELETE FROM sessions WHERE expires<=? OR token=?').run(Date.now(), sessionKey(req));
+      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), member.id, Date.now()+lifetime);
+      res.cookie('club_session', token, { httpOnly:true, sameSite:'strict', secure:!!process.env.CODESPACES || req.secure,
+        path:'/api/club', maxAge:lifetime }).json(snapshot(member));
+  }
+  app.post('/login-code',throttle,(req,res)=>{
+    const {challenge,code,recovery}=req.body||{};
+    if(typeof recovery!=='boolean')return res.status(400).json({error:'Nieprawidłowa próba logowania.'});
+    const id=atomic(()=>mail.loginFinish(challenge,code,recovery));
+    if(!id)return res.status(401).json({error:'Kod jest nieprawidłowy, wykorzystany lub wygasł. Zaloguj się od nowa po pięciu próbach.'});
+    const member=db.prepare('SELECT id,login FROM members WHERE id=?').get(id);
+    audit(id,id,recovery?'mail_recovery_used':'mail_login_verified',{});
+    issueSession(req,res,member);
+  });
+  // Password-reset requests always return the same answer, including nonexistent
+  // accounts. Delivery is bounded and occurs after the generic response.
+  let pendingMail=0;
+  app.post('/email-reset',throttle,(req,res)=>{
+    const login=typeof req.body?.login==='string'?req.body.login.trim():'',email=emailAddress(req.body?.email);
+    const member=email&&db.prepare('SELECT m.id FROM members m JOIN member_mail_security s ON s.member_id=m.id WHERE m.login=? AND s.email=?').get(login,email);
+    res.status(202).json({message:'Jeżeli konto i zweryfikowany adres są poprawne, otrzymasz kod resetowania. W razie problemu skontaktuj się z administratorem.'});
+    if(!member||blocked(member.id)||!mailer.configured||pendingMail>=5)return;
+    const token=randomBytes(32).toString('hex');
+    try{atomic(()=>{mail.cooldown(member.id,'reset');db.prepare(issueReset).run(digest(token),member.id,Date.now()+resetLifetime);});}
+    catch{return;}
+    pendingMail++;
+    Promise.resolve().then(()=>mailer.send(email,'Resetowanie hasła','Kod resetowania hasła (ważny 15 minut):\n'+token+'\nJeśli nie prosiłeś o zmianę, zignoruj wiadomość.')).catch(()=>{
+      try{db.prepare('DELETE FROM password_resets WHERE digest=?').run(digest(token));}catch{}
+    }).finally(()=>{pendingMail--;});
+  });
   for (const action of ['register', 'login']) {
     app.post('/' + action, throttle, async (req, res) => {
       const login = req.body?.login?.trim?.();
@@ -130,13 +170,15 @@ export function clubRouter() {
       // Re-read after the asynchronous scrypt operation in case an admin changed the account.
       if (action === 'login' && (blocked(member.id) || db.prepare('SELECT password_hash FROM members WHERE id=?').get(member.id)?.password_hash !== member.password_hash))
         return res.status(401).json({error:'Sprawdź login i hasło.'});
-      db.prepare(recordLogin).run(member.id);
-      const token = randomBytes(32).toString('hex');
-      const lifetime = 8 * 60 * 60 * 1000;
-      db.prepare('DELETE FROM sessions WHERE expires<=? OR token=?').run(Date.now(), sessionKey(req));
-      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(token), member.id, Date.now()+lifetime);
-      res.cookie('club_session', token, { httpOnly:true, sameSite:'strict', secure:!!process.env.CODESPACES || req.secure,
-        path:'/api/club', maxAge:lifetime }).json(snapshot(member));
+      if(action==='login'&&mail.account(member.id)?.login_codes){
+        let challenge;
+        try{challenge=atomic(()=>mail.loginStart(member.id));}catch(error){return res.status(error.status||429).json({error:error.message});}
+        db.prepare('DELETE FROM sessions WHERE token=?').run(sessionKey(req));
+        res.clearCookie('club_session',{path:'/api/club'});
+        const sent=await mail.deliver(challenge,'login');
+        return res.json({mailChallenge:true,challenge:challenge.challenge,sent});
+      }
+      issueSession(req,res,member);
     });
   }
   app.post('/reset-password', throttle, async (req,res) => {
@@ -150,7 +192,9 @@ export function clubRouter() {
       if (!match) return false;
       db.prepare('UPDATE members SET password_hash=? WHERE id=?').run(salt+':'+hash.toString('hex'),match.member_id);
       db.prepare(consumeReset).run(match.member_id);
+      mail.invalidate(match.member_id);
       db.prepare('DELETE FROM sessions WHERE member_id=?').run(match.member_id);
+      audit(match.member_id,match.member_id,'password_reset_completed',{});
       return true;
     });
     if (!changed) return res.status(400).json({error:'Kod jest nieprawidłowy lub wygasł.'});
@@ -183,6 +227,7 @@ export function clubRouter() {
       db.prepare('UPDATE members SET password_hash=? WHERE id=?').run(salt+':'+hash.toString('hex'),id);
       db.prepare(clearPasswordChange).run(id);
       db.prepare(consumeReset).run(id);
+      mail.invalidate(id);
       db.prepare('DELETE FROM sessions WHERE member_id=?').run(id);
       audit(id,id,'password_changed',{});
       return true;
@@ -196,6 +241,40 @@ export function clubRouter() {
     next();
   });
   app.get('/', (req,res) => res.json(snapshot(req.member)));
+  app.post('/mail/start',throttle,async(req,res)=>{
+    const {purpose,email,currentPassword}=req.body||{},id=req.member.id;
+    if(typeof currentPassword!=='string'||currentPassword.length<8||currentPassword.length>128)return res.status(400).json({error:'Podaj aktualne hasło.'});
+    const previous=db.prepare('SELECT password_hash FROM members WHERE id=?').get(id)?.password_hash;
+    if(!previous)return res.sendStatus(401);
+    const [salt,h]=previous.split(':'),verified=await derive(currentPassword,salt,64);
+    if(!timingSafeEqual(verified,Buffer.from(h,'hex')))return res.status(403).json({error:'Nieprawidłowe hasło.'});
+    const session=sessionKey(req);
+    let challenge;
+    try{challenge=atomic(()=>{
+      const active=db.prepare('SELECT member_id FROM sessions WHERE token=? AND expires>?').get(session,Date.now());
+      if(active?.member_id!==id||blocked(id)||mustChange(id)||db.prepare('SELECT password_hash FROM members WHERE id=?').get(id)?.password_hash!==previous)throw Object.assign(Error('Zaloguj się ponownie.'),{status:401});
+      return mail.prepare(id,purpose,email,session);
+    });}catch(error){return res.status(error.status||400).json({error:error.message});}
+    const sent=await mail.deliver(challenge,purpose);
+    if(!sent){db.prepare('DELETE FROM mail_challenges WHERE digest=?').run(digest(challenge.challenge));return res.status(503).json({error:'Nie udało się wysłać wiadomości. Sprawdź połączenie i konfigurację poczty; spróbuj po minucie.'});}
+    res.json({challenge:challenge.challenge});
+  });
+  app.post('/mail/finish',throttle,(req,res)=>{
+    const {purpose,challenge,code}=req.body||{};
+    if(!['verify','enable','disable'].includes(purpose))return res.status(400).json({error:'Nieprawidłowa operacja.'});
+    const id=req.member.id,session=sessionKey(req);
+    const result=atomic(()=>{
+      const change=mail.finish(id,purpose,challenge,code,session);
+      if(change){
+        audit(id,id,'mail_'+purpose,{});
+        // Existing sessions other than the confirmed session must not bypass the new protection.
+        db.prepare('DELETE FROM sessions WHERE member_id=? AND token<>?').run(id,session);
+      }
+      return change;
+    });
+    if(!result)return res.status(400).json({error:'Kod nieprawidłowy lub wygasł. Po pięciu próbach rozpocznij od nowa.'});
+    res.json({data:snapshot(req.member),recoveryCodes:result.codes});
+  });
   function workspaceAction(req,res,operation){
     try{
       atomic(()=>{
@@ -306,21 +385,31 @@ export function clubRouter() {
       if (value) {
         db.prepare('DELETE FROM sessions WHERE member_id=?').run(id);
         db.prepare(consumeReset).run(id);
+        mail.invalidate(id);
       }
       audit(req.member.id,id,value?'account_blocked':'account_unblocked',{});
     });
     res.json(snapshot(req.member));
   });
-  app.post('/users/:id/reset', (req,res) => {
+  app.post('/users/:id/reset', async (req,res) => {
     if (req.member.role !== 'admin') return res.status(403).json({error:'Wymagane konto administratora.'});
     const id = req.params.id;
     if (!db.prepare('SELECT id FROM members WHERE id=?').get(id) || blocked(id))
       return res.status(400).json({error:'Konto nie istnieje lub jest zablokowane.'});
-    const token = randomBytes(32).toString('hex');
-    atomic(() => {
+    const sendEmail=req.body?.sendEmail===true;
+    const address=mail.account(id)?.email;
+    if(sendEmail&&(!mailer.configured||!address))return res.status(409).json({error:'Brak zweryfikowanego adresu lub konfiguracji poczty.'});
+    const token=randomBytes(32).toString('hex');
+    try{atomic(()=>{
+      if(sendEmail)mail.cooldown(id,'reset');
       db.prepare(issueReset).run(digest(token),id,Date.now()+resetLifetime);
-      audit(req.member.id,id,'password_reset_issued',{});
-    });
+      audit(req.member.id,id,'password_reset_issued',{emailDelivery:sendEmail});
+    });}catch(error){return res.status(error.status||400).json({error:error.message});}
+    if(sendEmail){
+      try{await mailer.send(address,'Resetowanie hasła','Kod resetowania hasła (ważny 15 minut):\n'+token+'\nJeśli nie prosiłeś o zmianę, skontaktuj się z administratorem.');}
+      catch{db.prepare('DELETE FROM password_resets WHERE digest=?').run(digest(token));return res.status(503).json({error:'Nie udało się wysłać kodu. Spróbuj po minucie lub użyj awaryjnej procedury.'});}
+      return res.json({sent:true,data:snapshot(req.member)});
+    }
     res.json({token,data:snapshot(req.member)});
   });
   app.post('/users',async(req,res)=>{
