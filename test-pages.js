@@ -515,23 +515,28 @@ try {
     await page.waitForFunction(([theme,accent])=>document.documentElement.dataset.theme===theme&&document.documentElement.dataset.accent===accent,[theme,accent]);
   }
   async function chooseAppearance(theme,accent){
-    await appearancePanel.locator('input[name="theme"][value="'+theme+'"]').check();
-    await appearancePanel.locator('input[name="accent"][value="'+accent+'"]').check();
-    await appearancePanel.getByRole('button',{name:'Zapisz wygląd'}).click();
+    const themeSelect=appearancePanel.getByLabel('Motyw',{exact:true}),accentSelect=appearancePanel.getByLabel('Kolor akcentu',{exact:true});
+    if(await themeSelect.inputValue()!==theme){
+      await themeSelect.selectOption(theme);await page.waitForFunction(t=>document.documentElement.dataset.themePreference===t,theme);
+    }
+    if(await accentSelect.inputValue()!==accent){
+      await accentSelect.selectOption(accent);await page.waitForFunction(a=>document.documentElement.dataset.accent===a,accent);
+    }
     await appearancePanel.getByText('Zapisano ustawienia wyglądu.').waitFor();
   }
   await checkAppearance('light','green');
-  assert.equal(await appearancePanel.locator('input[name="accent"]').count(),6);
-  assert.equal(await appearancePanel.locator('input[name="theme"]').count(),3);
-  await appearancePanel.locator('input[name="theme"][value="dark"]').check();
-  await appearancePanel.locator('input[name="accent"][value="blue"]').check();
-  assert.equal(await appearancePanel.locator('.appearance-preview').getAttribute('data-theme'),'dark');
-  assert.equal(await appearancePanel.locator('.appearance-preview').getAttribute('data-accent'),'blue');
-  await checkAppearance('light','green');
+  assert.equal(await appearancePanel.getByLabel('Kolor akcentu',{exact:true}).locator('option').count(),6);
+  assert.equal(await appearancePanel.getByLabel('Motyw',{exact:true}).locator('option').count(),3);
+  assert.equal(await appearancePanel.locator('.appearance-preview').count(),0);
+  assert.ok((await appearancePanel.boundingBox()).height<180);
   await chooseAppearance('dark','blue');
   await checkAppearance('dark','blue');
-  assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(17, 24, 39)');
-  assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(29, 41, 57)');
+  assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 25, 25)');
+  assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(36, 36, 36)');
+  await go('today');
+  assert.equal(await page.locator('.today-summary').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(41, 41, 41)');
+  assert.equal(await page.locator('.workspace-nav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(36, 36, 36)');
+  await go('profile');
   await page.reload();
   await appearancePanel.waitFor();await checkAppearance('dark','blue');
   await page.emulateMedia({colorScheme:'light'});
@@ -632,13 +637,12 @@ try {
   for(const id of viewIds){
     await go(id);await checkAppearance('dark','burgundy');
     const colors=await page.locator('.workspace-content').evaluate(el=>({ink:getComputedStyle(el).color,bg:getComputedStyle(document.body).backgroundColor}));
-    assert.equal(colors.ink,'rgb(231, 237, 245)');assert.equal(colors.bg,'rgb(17, 24, 39)');
+    assert.equal(colors.ink,'rgb(241, 241, 241)');assert.equal(colors.bg,'rgb(25, 25, 25)');
     const panel=page.locator('.view-body .request-form').first();
-    if(await panel.count())assert.equal(await panel.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(29, 41, 57)');
+    if(await panel.count())assert.equal(await panel.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(37, 37, 37)');
   }
   await go('profile');
   await appearancePanel.getByRole('button',{name:'Przywróć domyślny'}).click();
-  await appearancePanel.getByRole('button',{name:'Zapisz wygląd'}).click();
   await appearancePanel.getByText('Zapisano ustawienia wyglądu.').waitFor();
   await checkAppearance('light','green');
   await switchAccount('skarbnik@demo');await go('profile');
@@ -646,7 +650,8 @@ try {
   await go('invoices');await checkAppearance('dark','slate');
   await switchAccount('pracownik@demo');await go('profile');await checkAppearance('dark','amber');
   await page.getByRole('button',{name:'Wyloguj'}).click();
-  await page.getByRole('heading',{name:'Zaloguj się'}).waitFor();await checkAppearance('light','green');
+  await page.getByRole('heading',{name:'Zaloguj się'}).waitFor();await checkAppearance('dark','green');
+  assert.equal(await page.locator('.account').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(37, 37, 37)');
   await login('nowy-kierownik','Prywatne-testowe-123');await go('profile');await checkAppearance('light','purple');
   assert.equal(await themeRoot.getAttribute('data-theme-preference'),'system');
   await switchAccount('admin@demo');
