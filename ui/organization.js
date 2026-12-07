@@ -30,6 +30,8 @@ export function auditFacts(row,departments=[],categories=[]){
   const scope=(all,own)=>all===true?'Cała organizacja':own===true?'Własny dział':all===false||own===false?'Brak dodatkowego dostępu':undefined;
   const yes=v=>typeof v==='boolean'?(v?'Tak':'Nie'):undefined;
   switch(row.action){
+    case 'department_declared':add('Deklaracja działu',department(d.departmentId));break;
+    case 'access_create':case 'access_save':case 'access_submit':case 'access_approve':case 'access_return':case 'access_reject':add('Wniosek',d.requestId);add('Dział',department(d.departmentId));add('Status',({draft:'Roboczy',pending:'Oczekujący',returned:'Do poprawy',approved:'Zatwierdzony',rejected:'Odrzucony'})[d.status]);break;
     case 'modules_changed':add('Nadano',(d.added||[]).map(k=>moduleLabels[k]||k).join(', ')||'Brak');add('Odebrano',(d.removed||[]).map(k=>moduleLabels[k]||k).join(', ')||'Brak');break;
     case 'user_created':case 'user_updated':
       add('Rola',roleNames[d.role]||'Nieznana rola');if('departmentId'in d)add('Dział',department(d.departmentId));

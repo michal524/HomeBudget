@@ -134,7 +134,7 @@ export function localClub(input) {
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:role==='manager'?[]:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
-        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login,modules:moduleState(get,rows,user.id,user.role)})) : [],
+        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login,declared_department_id:get('SELECT department_id FROM department_declarations WHERE member_id=?',[user.id])?.department_id,modules:moduleState(get,rows,user.id,user.role)})) : [],
       audit:role === 'admin' ? rows(auditQuery) : undefined,
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,

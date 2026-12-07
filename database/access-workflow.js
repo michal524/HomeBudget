@@ -47,7 +47,7 @@ export function workflowSnapshot(get,rows,actor){
  const all=rows(`SELECT r.*,m.login target_login,author.login author_login,d.name department FROM access_requests r
  JOIN members m ON m.id=r.target_id JOIN members author ON author.id=r.author_id JOIN departments d ON d.id=r.department_id
  WHERE `+(admin?'1=1':dept?'(r.target_id=? OR (r.department_id=? AND EXISTS(SELECT 1 FROM members tm LEFT JOIN assignments a ON a.member_id=tm.id LEFT JOIN department_declarations dd ON dd.member_id=tm.id WHERE tm.id=r.target_id AND tm.role=\'member\' AND COALESCE(a.department_id,dd.department_id)=r.department_id)))':'r.target_id=?')+' ORDER BY r.updated_at DESC,r.id',admin?[]:dept?[actor.id,dept]:[actor.id]);
- const requests=all.map(r=>({...r,proposed:JSON.parse(r.proposed),approved:r.approved===null?null:JSON.parse(r.approved),
+ const requests=all.filter(r=>admin||dept||r.status!=='draft').map(r=>({...r,proposed:JSON.parse(r.proposed),approved:r.approved===null?null:JSON.parse(r.approved),
  history:rows('SELECT e.id,e.action,e.status,e.grants,e.reason,e.created_at,m.login actor FROM access_request_events e JOIN members m ON m.id=e.actor_id WHERE request_id=? ORDER BY e.id',[r.id]).map(e=>({...e,grants:JSON.parse(e.grants)}))}));
  const pendingDeclaration=own?.declared_department&&!own.assigned_department&&own.role==='member'?{id:own.declared_department,name:own.department}:null;
  if(!admin&&!dept&&!pendingDeclaration&&!requests.length)return undefined;
@@ -57,8 +57,8 @@ export function workflowNotices(workflow,actor){
  if(!workflow)return [];
  const items=[];
  if(workflow.canPropose){
-  for(const person of workflow.people)if(!person.assigned_department&&person.declared_department&&!workflow.requests.some(r=>r.target_id===person.id&&['draft','pending','returned'].includes(r.status)))items.push({key:'declaration:'+person.id,type:'account',title:'Nowa deklaracja działu',detail:person.login+' · '+person.department,route:'access-workflow',date:''});
-  for(const r of workflow.requests)if((workflow.canDecide&&r.status==='pending')||(!workflow.canDecide&&r.status==='returned'))items.push({key:'access:'+r.id+':'+r.revision,type:'account',title:r.status==='pending'?'Wniosek o dostęp do rozpatrzenia':'Wniosek zwrócony do poprawy',detail:r.target_login,route:'access-workflow',date:r.updated_at});
+  for(const person of workflow.people)if(!person.assigned_department&&person.declared_department&&!workflow.requests.some(r=>r.target_id===person.id))items.push({key:'declaration:'+person.id,type:'account',title:'Nowa deklaracja działu',detail:person.login+' · '+person.department,route:'access-workflow',date:''});
+  for(const r of workflow.requests)if((workflow.canDecide&&r.status==='pending')||(!workflow.canDecide&&['returned','approved','rejected'].includes(r.status)))items.push({key:'access:'+r.id+':'+r.revision,type:'account',title:r.status==='pending'?'Wniosek o dostęp do rozpatrzenia':'Decyzja: '+statusLabels[r.status],detail:r.target_login,route:'access-workflow',date:r.updated_at});
  }
  for(const r of workflow.requests)if(r.target_id===actor.id&&['approved','rejected','returned','pending'].includes(r.status))items.push({key:'access:'+r.id+':'+r.revision,type:'account',title:'Zmiana statusu wniosku o dostęp',detail:statusLabels[r.status],route:'access-workflow',date:r.updated_at});
  return items;
@@ -85,8 +85,9 @@ export function changeAccessRequest(get,rows,run,actor,id,input){
  if(!admin&&!dept)fail('Wymagany dostęp kierownika lub administratora.',403);
  const action=input?.action;
  if(action==='create'){
-  const target=validTarget(get,personFor(get,input.targetId));
-  if(!admin&&target.department_id!==dept)fail('Pracownik spoza Twojego działu.',403);
+  const person=personFor(get,typeof input.targetId==='string'?input.targetId:'');
+  if(!admin&&person?.department_id!==dept)fail('Pracownik nie jest dostępny w Twoim dziale.',404);
+  const target=validTarget(get,person);
   if(get("SELECT id FROM access_requests WHERE target_id=? AND status IN('draft','pending','returned')",[target.id]))fail('Istnieje już otwarty wniosek.',409);
   const proposed=grantsOf(input.grants),reason=reasonOf(input.reason),state=moduleState(get,rows,target.id,target.role);
   run('INSERT INTO access_requests(id,target_id,department_id,author_id,status,proposed,reason,baseline_revision,baseline_department) VALUES(?,?,?,?,?,?,?,?,?)',[id,target.id,target.department_id,actor.id,'draft',JSON.stringify(proposed),reason,state.revision,target.assigned_department]);
@@ -104,7 +105,8 @@ export function changeAccessRequest(get,rows,run,actor,id,input){
   validTarget(get,target);if(target.department_id!==r.department_id)fail('Dział pracownika uległ zmianie.',409);
   proposed=grantsOf(input.grants);reason=reasonOf(input.reason);
   baseline=moduleState(get,rows,target.id,target.role).revision;baselineDept=target.assigned_department;
-  status=action==='submit'?'pending':'draft';
+  if(input.expectedModuleRevision!==baseline)fail('Uprawnienia pracownika zmieniły się. Odśwież panel i zweryfikuj docelową listę modułów.',409);
+  status=action==='submit'?'pending':r.status;
  }else if(['approve','return','reject'].includes(action)){
   if(!admin)fail('Wyłącznie administrator podejmuje decyzję.',403);
   if(r.status!=='pending'&&!(action==='reject'&&['draft','returned'].includes(r.status)))fail('Wniosek nie oczekuje na decyzję.',409);
@@ -123,7 +125,7 @@ export function changeAccessRequest(get,rows,run,actor,id,input){
    run(savePermissions,[target.id,Number(approved.includes('budget-report')),Number(approved.includes('decision-history')),old?.submit_expenses??1,old?.decide_expenses??1]);
   }
  }else fail('Nieznana operacja.');
- run('UPDATE access_requests SET status=?,proposed=?,reason=?,approved=?,decision_reason=?,baseline_revision=?,baseline_department=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?',[status,JSON.stringify(proposed),reason,approved===null?null:JSON.stringify(approved),decisionReason,baseline,baselineDept,r.id]);
+ run('UPDATE access_requests SET author_id=?,status=?,proposed=?,reason=?,approved=?,decision_reason=?,baseline_revision=?,baseline_department=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?',[action==='submit'?actor.id:r.author_id,status,JSON.stringify(proposed),reason,approved===null?null:JSON.stringify(approved),decisionReason,baseline,baselineDept,r.id]);
  writeEvent(run,{id:r.id,status},actor,action,approved??proposed,decisionReason??reason);
- return {id:r.id,targetId:r.target_id,departmentId:r.department_id,authorId:r.author_id,status,action,change};
+ return {id:r.id,targetId:r.target_id,departmentId:r.department_id,authorId:action==='submit'?actor.id:r.author_id,status,action,change};
 }

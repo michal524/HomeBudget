@@ -22,6 +22,7 @@ jobs:
       - run: node test-club.js
       - run: node test-mail.mjs
       - run: node test-modules.mjs
+      - run: node test-access-workflow.mjs
       - run: node test-organization.mjs
       - run: node test-analytics.mjs
       - run: npm run build:pages

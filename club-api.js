@@ -112,7 +112,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
     result.corrections = role==='manager' ? (dept?db.prepare(departmentCorrections).all(dept.department_id):[]) : role==='admin' || permissions.history==='all' ? db.prepare(allCorrections).all() : permissions.history==='department' && dept ? db.prepare(scopedCorrections).all(member.id,dept.department_id) : db.prepare(ownCorrections).all(member.id);
     if (role === 'admin') {
       result.departments = db.prepare('SELECT id,name,budget_cents FROM departments ORDER BY name').all();
-      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id)),modules:moduleState(moduleGet,moduleRows,user.id,user.role)}));
+      result.users = db.prepare(directoryQuery).all().map(user=>({...user,mailVerified:Boolean(mail.account(user.id)),declared_department_id:moduleGet('SELECT department_id FROM department_declarations WHERE member_id=?',[user.id])?.department_id,modules:moduleState(moduleGet,moduleRows,user.id,user.role)}));
       result.audit = db.prepare(auditQuery).all();
     }
     const get=(sql,params)=>db.prepare(sql).get(...params),rows=(sql,params)=>db.prepare(sql).all(...params),actor=access({id:member.id,role,permissions});
@@ -176,6 +176,7 @@ export function clubRouter({mailer=gmailMailer()}={}) {
         });
         if (!added.changes) return res.status(409).json({error:'Ten login jest już zajęty.'});
         if(declaration)await notifyAccess(moduleRows,moduleRun,mailer,{action:'register',departmentId:declaration.departmentId}).catch(()=>null);
+        if(blocked(member.id))return res.status(403).json({error:'Konto jest niedostępne.'});
       } else if (!member?.password_hash || blocked(member.id) || !timingSafeEqual(hash, Buffer.from(member.password_hash.split(':')[1], 'hex'))) {
         return res.status(401).json({error:'Sprawdź login i hasło.'});
       }
