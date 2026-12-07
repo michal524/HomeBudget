@@ -659,3 +659,8 @@ html[data-contrast="high"] .invoice-status,html[data-contrast="high"] .expense-s
 html[data-contrast="high"] .notification-badge{background:var(--theme-primary);color:var(--theme-onPrimary)}
 html[data-contrast="high"] .calendar-day.current small{background:var(--surface);color:var(--ink)}
 @media(forced-colors:active){:focus-visible{outline:3px solid Highlight!important}.nav-group a[aria-current=page]{border:2px solid Highlight}.analytic-track,.budget-track,.faculty-track{border:1px solid CanvasText}.analytic-track>span,.spent-segment,.faculty-settled{background:Highlight;forced-color-adjust:none}}
+
+.accessibility-controls [aria-disabled=true]{cursor:wait;opacity:.72}
+.accessibility-controls>label,.accessibility-checks,.accessibility-checks label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.accessibility-checks input{flex:none}
+.accessibility-controls button{max-width:100%;white-space:normal}
