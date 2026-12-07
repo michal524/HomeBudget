@@ -157,3 +157,5 @@ html[data-contrast="high"] .auth-tagline,html[data-contrast="high"] .auth-featur
 html[data-contrast="high"] .auth-feature,html[data-contrast="high"] .auth-feature-icon{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
 html[data-contrast="high"] .nav-group a[aria-current=page]{border:2px solid var(--theme-focus)}
 @media(forced-colors:active){.auth-feature,.auth-password-wrap,.workflow-state,.access-request,.nav-avatar,.quick-icon{border:1px solid CanvasText}.nav-group a[aria-current=page]{border:2px solid Highlight}.workflow-timeline li::before{background:Highlight;forced-color-adjust:none}}
+
+.auth-password-field>label{display:block}.auth-form .auth-password-wrap input{width:100%;min-width:0}.auth-form .auth-password-wrap button:focus-visible{outline-offset:-3px}.access-page .auth-form .auth-password-field small{margin:0}.workspace .view-body .appearance-settings h2{font-size:1.15rem}.workspace .view-body .accessibility-settings h2{font-size:1.15rem}.quick-link>span:nth-child(2){overflow-wrap:anywhere}.nav-role>div{min-width:0}.auth-brand h1:focus-visible{outline-offset:4px}

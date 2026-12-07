@@ -27,6 +27,13 @@ jobs:
       - run: node test-analytics.mjs
       - run: npm run build:pages
       - run: node test-pages.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: przeglad-interfejsu
+          path: visual-review/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
