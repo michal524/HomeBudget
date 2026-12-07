@@ -1,4 +1,5 @@
 import { Today } from './ui/Today.jsx';
+import { AppearanceSettings, useAppearance } from './ui/Appearance.jsx';
 import { Analytics } from './ui/Analytics.jsx';
 import { Invoices, Suppliers } from './ui/Invoices.jsx';
 import { EventCalendar, UpcomingEvents, Notifications, Profile } from './ui/WorkspaceTools.jsx';
@@ -617,6 +618,7 @@ function Club() {
   async function workspaceSave(path,key,input){setData(await(local?localClub({[key]:input}):api(path,input)));}
   async function refreshWorkspace(){setData(await(local?localClub():api()));}
   const workspace=Boolean(!entry&&data&&!data.mustChangePassword);
+  useAppearance(workspace?data.appearance:undefined);
   const groups=workspace?workspaceGroups(data):[];
   const links=groups.flatMap(([,items])=>items);
   const aliases={'dashboard':'today','faculty-balance':'today','new-expense':'my-expenses','create-user':'users','budget-chart':'budget-report'};
@@ -624,7 +626,7 @@ function Club() {
   const active=links.some(([id])=>id===requested)?requested:'today';
   const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
   const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
-  const descriptions={invoices:'Rejestruj faktury i kontroluj rzeczywiste terminy oraz zapisane płatności.',suppliers:'Zarządzaj bazą dostawców i usługodawców.',analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi oraz hasłem.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const descriptions={invoices:'Rejestruj faktury i kontroluj rzeczywiste terminy oraz zapisane płatności.',suppliers:'Zarządzaj bazą dostawców i usługodawców.',analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi, hasłem i wyglądem aplikacji.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
@@ -644,7 +646,7 @@ function Club() {
         {data.role==='treasurer'&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
       {active==='calendar'&&<EventCalendar data={data} save={input=>workspaceSave('/calendar','calendar',input)}/>}
       {active==='notifications'&&<Notifications items={data.notifications} mark={input=>workspaceSave('/notifications/read','notificationRead',input)} refresh={refreshWorkspace} navigate={navigate}/>}
-      {active==='profile'&&<Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/>}
+      {active==='profile'&&<><AppearanceSettings appearance={data.appearance} save={input=>workspaceSave('/appearance','appearance',input)}/><Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/></>}
       {active==='my-expenses'&&data.role==='member'&&<Budget data={data} save={save} documents={documents}/>}
       {active==='decision-queue'&&data.role==='treasurer'&&<Treasury data={data} decide={decide} correct={correct} documents={documents}/>}
       {active==='users'&&usersProps&&<div className="admin-layout"><CreateUser departments={data.departments} create={createUser}/><Users {...usersProps}/>{local&&<Invitations departments={data.departments}/>}</div>}

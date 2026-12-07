@@ -1,3 +1,4 @@
+import { appearanceSchema } from './appearance.js';
 import { invoiceSchema } from './invoices.js';
 import { workspaceSchema } from './workspace.js';
 import { firstPasswordSchema, requiresPasswordChange, clearPasswordChange, accountInput, insertAccount, changeInput } from './account-creation.js';
@@ -78,8 +79,10 @@ export function useClubDb(operation) {
     if(installWorkspace) db.run(workspaceSchema);
     const installInvoices=!has('registered_invoices');
     if(installInvoices) db.run(invoiceSchema);
+    const installAppearance=!has('member_appearance');
+    if(installAppearance) db.run(appearanceSchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || result.changed };
   }, './instytucja.sqlite');
 }
 
