@@ -61,11 +61,11 @@ try{
  assert.equal((await req('/requests/'+eid+'/decision',{status:'approved'},t)).status,403);
  assert.equal((await grant(tid,['decision-queue','invoices','suppliers','calendar','notifications','analytics','category-report','decision-history','corrections'],0)).status,200);
  assert.equal((await req('/requests/'+eid+'/decision',{status:'approved'},t)).status,200);
- assert.equal((await req('/invoices',{action:'supplier_create',name:'Test Dostawca',nip:'',address:'',email:'',phone:''},t)).status,201);
+ assert.equal((await req('/invoices',{action:'supplier_create',name:'Test Dostawca',nip:'',address:'',email:'',phone:''},t)).status,200);
  const supplier=(await get(t)).ledger.suppliers.find(s=>s.name==='Test Dostawca');
  const today=(await get(t)).calendarToday;
  const inv=await req('/invoices',{action:'invoice_create',expenseId:eid,supplierId:supplier.id,number:'TEST-1',issuedDate:today,dueDate:today,cents:10000},t);
- assert.equal(inv.status,201,JSON.stringify(inv.data));
+ assert.equal(inv.status,200,JSON.stringify(inv.data));
  assert.ok((await get(t)).ledger.invoices.length===1);
  assert.equal((await grant(tid,['analytics','calendar','notifications','suppliers'],1)).status,200);
  const revoked=await get(t);
