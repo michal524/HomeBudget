@@ -1,3 +1,4 @@
+import { saveAccessibility } from './accessibility.js';
 import { saveAppearance } from './appearance.js';
 import { changeInvoice } from './invoices.js';
 import { localToday, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './workspace.js';
@@ -42,6 +43,8 @@ export function localClub(input) {
     }else if(input?.calendar){
       const change=saveEvent(get,run,actor,crypto.randomUUID(),input.calendar);
       if(change.scope!=='personal')audit(null,'calendar_'+change.action,{scope:change.scope,departmentId:change.departmentId});
+    }else if(input?.accessibility){
+      saveAccessibility(run,id,input.accessibility);
     }else if(input?.appearance){
       saveAppearance(run,id,input.appearance);
     }else if(input?.profile){

@@ -1,3 +1,4 @@
+import { accessibilitySchema, saveAccessibility } from './database/accessibility.js';
 import { appearanceSchema, saveAppearance } from './database/appearance.js';
 import { invoiceSchema, changeInvoice } from './database/invoices.js';
 import { localToday, workspaceSchema, saveEvent, saveOwnProfile, enrichWorkspace, markNotifications } from './database/workspace.js';
@@ -31,6 +32,7 @@ export function clubRouter() {
   db.exec(workspaceSchema);
   db.exec(invoiceSchema);
   db.exec(appearanceSchema);
+  db.exec(accessibilitySchema);
   const app = express.Router();
   const smallJson=express.json({limit:'8kb'});
   app.use((req,res,next)=>req.method==='POST' && /^\/requests\/[^/]+\/documents\/?$/i.test(req.path)?next():smallJson(req,res,next));
@@ -206,6 +208,8 @@ export function clubRouter() {
           saveOwnProfile(get,run,actor.id,req.body);audit(actor.id,actor.id,'profile_updated',{});
         }else if(operation==='appearance'){
           saveAppearance(run,actor.id,req.body);
+        }else if(operation==='accessibility'){
+          saveAccessibility(run,actor.id,req.body);
         }else markNotifications(run,actor,snapshot(req.member).notifications,req.body);
       });
       res.json(snapshot(req.member));
@@ -225,6 +229,7 @@ export function clubRouter() {
   app.post('/calendar',(req,res)=>workspaceAction(req,res,'event'));
   app.post('/profile',(req,res)=>workspaceAction(req,res,'profile'));
   app.post('/appearance',(req,res)=>workspaceAction(req,res,'appearance'));
+  app.post('/accessibility',(req,res)=>workspaceAction(req,res,'accessibility'));
   app.post('/notifications/read',(req,res)=>workspaceAction(req,res,'read'));
   app.post('/requests', (req,res) => {
     const input = req.body;

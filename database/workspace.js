@@ -1,3 +1,4 @@
+import { readAccessibility } from './accessibility.js';
 import { readAppearance } from './appearance.js';
 import { invoiceSnapshot, invoiceNotifications } from './invoices.js';
 import { analyticsSnapshot } from './analytics.js';
@@ -117,6 +118,7 @@ export function enrichWorkspace(get,rows,actor,result){
  const scoped={...actor,departmentId:result.department?.id??null};
  result.events=eventRows(rows,scoped);
  result.appearance=readAppearance(get,actor.id);
+ result.accessibility=readAccessibility(get,actor.id);
  result.contact=get('SELECT phone FROM member_contacts WHERE member_id=?',[actor.id])||{phone:''};
  result.account=get('SELECT created_at,last_login FROM account_state WHERE member_id=?',[actor.id])||{};
  result.calendarToday=localToday();
