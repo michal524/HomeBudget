@@ -21,7 +21,7 @@ h2,h3 { letter-spacing:-.025em; line-height:1.25 }
 .pavilion { width:calc(100% + 50px); height:auto; align-self:center; margin:22px -25px -30px; pointer-events:none }
 .account,.directory,.request-form,.workspace section:has(>ul:not(.people)),.workspace section:has(>h2 + p):not(.account) { background:var(--theme-surface); border:1px solid var(--line); border-radius:16px; padding:clamp(18px,2.6vw,32px) }
 .access-page .account { display:flex; flex-direction:column; justify-content:center; border-radius:0 20px 20px 0; padding:clamp(26px,4.2vw,58px) }
-.account h2 { font-size:30px; margin:0 0 24px }
+.account h2 { font-size:1.875rem; margin:0 0 24px }
 .account form,.admin-layout .request-form form { grid-template-columns:1fr; gap:16px }
 .account details { border-top:1px solid var(--line); padding-top:16px; margin-top:22px; color:var(--sub); font-size:.92rem }
 summary { cursor:pointer; font-weight:600 }
@@ -38,7 +38,7 @@ a { color:var(--green); text-underline-offset:3px }
 .admin-layout { display:grid; grid-template-columns:minmax(0,2.25fr) minmax(230px,1fr); align-items:start; gap:18px }
 .directory { padding:0; overflow:hidden }
 .directory-head { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:20px; flex-wrap:wrap }
-.directory-head h2 { margin:0; font-size:22px }
+.directory-head h2 { margin:0; font-size:1.375rem }
 .directory-head h2 span { font:600 14px/1.5 Inter,"Segoe UI",sans-serif; background:var(--theme-accentSoft); padding:3px 9px; border-radius:16px; vertical-align:middle }
 .search input { width:185px }
 .people li { display:grid; grid-template-columns:minmax(115px,1.3fr) minmax(85px,1fr) auto auto; gap:12px; align-items:center; padding:16px 20px; border-color:var(--theme-line) }
@@ -585,3 +585,77 @@ html[data-theme="dark"] .invoice-status.unpaid,html[data-theme="dark"] .settleme
 html[data-theme="dark"] .settlement-state:not(.review):not(.settled){color:var(--theme-warningText)}
 html[data-theme="dark"] .notification-badge{color:#fff}
 html[data-theme="dark"] .pavilion{filter:grayscale(1);opacity:.7}
+
+/* Keyboard, text scaling and accessible contrast. */
+.skip-link{position:absolute;top:8px;left:8px;transform:translateY(-200%);z-index:100;background:var(--surface);color:var(--ink);border:2px solid currentColor;border-radius:6px;padding:12px 16px;font-weight:700}
+.skip-link:focus{transform:none}
+#main-content-heading{scroll-margin-top:100px}
+#main-content-heading:focus{outline:2px solid var(--theme-focus);outline-offset:5px}
+:focus-visible{outline:3px solid var(--theme-focus);outline-offset:3px}
+html{scroll-padding-top:100px}
+html[data-strong-focus="true"] :focus-visible,html[data-strong-focus="true"] #main-content-heading:focus{outline:4px solid var(--theme-focus)!important;outline-offset:4px!important;box-shadow:0 0 0 3px var(--surface)!important}
+html[data-text-scale="125"]{font-size:125%}
+html[data-text-scale="150"]{font-size:150%}
+html[data-text-scale="200"]{font-size:200%}
+body{font-size:1rem}
+input,select,textarea,button{font-family:inherit}
+.accessibility-controls{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.accessibility-controls>label{display:grid;gap:4px;flex:0 1 160px}
+.accessibility-checks{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;flex:1 1 300px}
+.accessibility-checks label{display:flex;align-items:center;gap:8px;min-height:44px}
+.accessibility-settings [role=status],.accessibility-settings [role=alert]{margin:8px 0 0}
+.accessibility-settings [role=status]:empty,.accessibility-settings [role=alert]:empty{margin:0}
+.accessibility-help p{line-height:1.65}
+kbd{font:inherit;font-weight:650;border:1px solid var(--theme-fieldBorder);background:var(--muted);padding:1px 5px;border-radius:4px}
+[role=alert]:not(:empty){border-left:3px solid var(--theme-dangerText);padding:6px 10px}
+[role=status]:not(:empty){overflow-wrap:anywhere}
+.budget-scroll:focus-visible{outline-offset:2px}
+html[data-text-scale]:not([data-text-scale="100"]) .app-header{position:static;flex-wrap:wrap}
+html[data-text-scale]:not([data-text-scale="100"]) .workspace-nav{position:static;max-height:none}
+html[data-text-scale]:not([data-text-scale="100"]){scroll-padding-top:12px}
+html[data-text-scale]:not([data-text-scale="100"]) .workspace{display:block}
+html[data-text-scale]:not([data-text-scale="100"]) .workspace-nav{display:flex;overflow-x:auto;margin-bottom:16px;align-items:center}
+html[data-text-scale]:not([data-text-scale="100"]) .nav-identity,html[data-text-scale]:not([data-text-scale="100"]) .nav-group>.nav-caption{display:none}
+html[data-text-scale]:not([data-text-scale="100"]) .nav-group{display:flex;flex:none;gap:4px;margin:0}
+html[data-text-scale]:not([data-text-scale="100"]) .nav-group a{white-space:nowrap;min-height:44px}
+html[data-text-scale]:not([data-text-scale="100"]) .today-panel,html[data-text-scale]:not([data-text-scale="100"]) .event-calendar-layout{grid-template-columns:1fr}
+html[data-text-scale="200"] .faculty-metrics,html[data-text-scale="200"] .club-metrics,html[data-text-scale="200"] .analytics-metrics,html[data-text-scale="200"] .audit-facts,html[data-text-scale="200"] .quick-links,html[data-text-scale="200"] .people .user-edit,html[data-text-scale="200"] .request-form form,html[data-text-scale="200"] .admin-layout .request-form form{grid-template-columns:minmax(0,1fr)}
+html[data-text-scale]:not([data-text-scale="100"]) .people li{display:flex;flex-wrap:wrap}
+html[data-text-scale]:not([data-text-scale="100"]) .people .user-edit{width:100%}
+html[data-text-scale]:not([data-text-scale="100"]) .calendar-grid{gap:2px}
+html[data-text-scale]:not([data-text-scale="100"]) .calendar-day{min-width:0;min-height:44px}
+html[data-text-scale]:not([data-text-scale="100"]) .app-header .brand-title,html[data-text-scale]:not([data-text-scale="100"]) .header-account{overflow-wrap:anywhere}
+html[data-text-scale="200"] .workspace h1{font-size:1.5rem}
+html[data-text-scale="200"] .today-clock{font-size:1.75rem}
+html[data-text-scale="200"] .analytics-bar{grid-template-columns:1fr}
+html[data-text-scale="200"] .faculty-metric strong,html[data-text-scale="200"] .club-metrics article b{font-size:1.2rem}
+html[data-text-scale="200"] .expense-item{flex-wrap:wrap}
+html[data-text-scale="200"] .tool-actions button,html[data-text-scale="200"] .appearance-compact>label{max-width:100%;white-space:normal}
+html[data-text-scale="200"] .event-calendar .calendar-grid,html[data-text-scale="200"] .today-panel .calendar-grid{font-size:.75rem}
+html[data-text-scale="200"] .calendar-month{flex-wrap:wrap}
+html[data-text-scale="200"] .calendar-day{font-size:.75rem}
+@media(max-width:840px){html{scroll-padding-top:75px}#main-content-heading{scroll-margin-top:75px}.workspace-nav{position:static}}
+@media(max-width:520px){.header-tools{flex-wrap:wrap}.app-header .header-account{max-width:100%}.accessibility-controls>label{flex:1 1 100%}}
+html[data-reduce-motion="true"] *,html[data-reduce-motion="true"] *::before,html[data-reduce-motion="true"] *::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}}
+html[data-contrast="high"]{
+ --theme-ink:#000;--theme-sub:#171717;--theme-canvas:#fff;--theme-surface:#fff;--theme-muted:#f1f1f1;--theme-line:#333;--theme-fieldBorder:#333;--theme-track:#bdbdbd;
+ --theme-primary:#000;--theme-hover:#222;--theme-accentText:#000;--theme-accentSoft:#ededed;--theme-accentBorder:#333;--theme-tint:#ffdf00;--theme-onPrimary:#fff;--theme-onMuted:#fff;--theme-focus:#004fc4;
+ --theme-successText:#004b22;--theme-successBg:#fff;--theme-warningText:#654000;--theme-warningBg:#fff;--theme-warningBorder:#333;--theme-dangerText:#890000;--theme-dangerBg:#fff;--theme-dangerBorder:#333;--theme-infoText:#003f8c;--theme-infoBg:#fff;--theme-purpleText:#492075;--theme-purpleBg:#fff;--theme-shadow:none;
+}
+html[data-theme="dark"][data-contrast="high"]{
+ --theme-ink:#fff;--theme-sub:#fff;--theme-canvas:#000;--theme-surface:#000;--theme-muted:#151515;--theme-line:#eee;--theme-fieldBorder:#eee;--theme-track:#555;
+ --theme-primary:#ffdf00;--theme-hover:#f7ce00;--theme-accentText:#ffdf00;--theme-accentSoft:#222;--theme-accentBorder:#ffdf00;--theme-tint:#ffdf00;--theme-onPrimary:#000;--theme-onMuted:#000;--theme-focus:#ffdf00;
+ --theme-successText:#b7ffc4;--theme-successBg:#000;--theme-warningText:#ffe28c;--theme-warningBg:#000;--theme-warningBorder:#eee;--theme-dangerText:#ffb8b8;--theme-dangerBg:#000;--theme-dangerBorder:#eee;--theme-infoText:#b9daff;--theme-infoBg:#000;--theme-purpleText:#e4caff;--theme-purpleBg:#000;
+}
+html[data-contrast="high"] .app-header,html[data-contrast="high"] .workspace-nav,html[data-contrast="high"] .directory-head,html[data-contrast="high"] .today-summary,html[data-contrast="high"] .access-page .page-title,html[data-contrast="high"] .club-metrics article,html[data-contrast="high"] .faculty-metric,html[data-contrast="high"] .analytics-metric,html[data-contrast="high"] .account,html[data-contrast="high"] .request-form,html[data-contrast="high"] .invoice-card,html[data-contrast="high"] .decision-card{background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-contrast="high"] .today-summary small,html[data-contrast="high"] .today-summary .page-eyebrow,html[data-contrast="high"] .today-date,html[data-contrast="high"] .today-label,html[data-contrast="high"] .faculty-metric small{color:var(--ink)}
+html[data-contrast="high"] input,html[data-contrast="high"] select,html[data-contrast="high"] textarea,html[data-contrast="high"] button.secondary,html[data-contrast="high"] button.quick-link,html[data-contrast="high"] .calendar-day{background:var(--surface);color:var(--ink);border:1px solid var(--theme-fieldBorder)}
+html[data-contrast="high"] button:not(.secondary):not(.quick-link):not(.calendar-day),html[data-contrast="high"] .calendar-day.current{background:var(--theme-primary);color:var(--theme-onPrimary);border:1px solid var(--line)}
+html[data-contrast="high"] button.secondary:hover,html[data-contrast="high"] button.quick-link:hover,html[data-contrast="high"] .calendar-day:hover:not(.current),html[data-contrast="high"] tbody tr:nth-child(even),html[data-contrast="high"] tbody tr:hover,html[data-contrast="high"] thead,html[data-contrast="high"] .treasury-budgets thead,html[data-contrast="high"] .faculty-dashboard thead{background:var(--muted);color:var(--ink)}
+html[data-contrast="high"] .nav-group a[aria-current=page]{border:2px solid var(--theme-accentText);box-shadow:none}
+html[data-contrast="high"] a:not(.nav-group a){text-decoration:underline}
+html[data-contrast="high"] .invoice-status,html[data-contrast="high"] .expense-status,html[data-contrast="high"] .account-state,html[data-contrast="high"] .settlement-state,html[data-contrast="high"] .role-tag{border:1px solid currentColor}
+html[data-contrast="high"] .notification-badge{background:var(--theme-primary);color:var(--theme-onPrimary)}
+html[data-contrast="high"] .calendar-day.current small{background:var(--surface);color:var(--ink)}
+@media(forced-colors:active){:focus-visible{outline:3px solid Highlight!important}.nav-group a[aria-current=page]{border:2px solid Highlight}.analytic-track,.budget-track,.faculty-track{border:1px solid CanvasText}.analytic-track>span,.spent-segment,.faculty-settled{background:Highlight;forced-color-adjust:none}}

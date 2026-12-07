@@ -1,3 +1,4 @@
+import { accessibilitySchema } from './accessibility.js';
 import { appearanceSchema } from './appearance.js';
 import { invoiceSchema } from './invoices.js';
 import { workspaceSchema } from './workspace.js';
@@ -81,8 +82,10 @@ export function useClubDb(operation) {
     if(installInvoices) db.run(invoiceSchema);
     const installAppearance=!has('member_appearance');
     if(installAppearance) db.run(appearanceSchema);
+    const installAccessibility=!has('member_accessibility');
+    if(installAccessibility) db.run(accessibilitySchema);
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || installAccessibility || result.changed };
   }, './instytucja.sqlite');
 }
 

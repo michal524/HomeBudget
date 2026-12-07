@@ -1,4 +1,5 @@
 import { Today } from './ui/Today.jsx';
+import { AccessibilitySettings, useAccessibility } from './ui/Accessibility.jsx';
 import { AppearanceSettings, useAppearance } from './ui/Appearance.jsx';
 import { Analytics } from './ui/Analytics.jsx';
 import { Invoices, Suppliers } from './ui/Invoices.jsx';
@@ -135,7 +136,7 @@ function TreasuryReport({ budgets, history, correctionData, correct, documents, 
   const visible = (history || []).filter(row => (!department || row.department_id===department) && (!status || row.status===status) && (!period || row.period_id===period) && (!category || row.category_id===category));
   return <>{budgets && view!=='history' && <section id="budget-report" tabIndex={-1} className="request-form treasury-budgets"><h2>Budżety działów</h2>
     <div className="budget-scroll" tabIndex="0" role="region" aria-label="Zestawienie budżetów działów">
-      <table><thead><tr>{['Dział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+      <table><caption className="sr-only">Budżety działów w aktywnym okresie</caption><thead><tr>{['Dział','Budżet','Zatwierdzone','Oczekujące','Dostępne środki'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{budgets.map(d=><tr key={d.id}><th scope="row">{d.name}</th><td>{money(d.budget_cents)}</td><td>{money(d.spent)}</td>
         <td>{money(d.pending)}</td><td><strong>{money(d.budget_cents-d.spent)}</strong></td></tr>)}</tbody></table>
     </div></section>}
@@ -356,7 +357,7 @@ function Archive({rows}) {
   const period=periods.some(([id])=>id===selected)?selected:periods[0][0];
   return <section id="archives" tabIndex={-1} className="request-form treasury-budgets" aria-label="Archiwum budżetów"><h2>Archiwum budżetów</h2>
     <label>Okres archiwalny<select value={period} onChange={e=>setSelected(e.target.value)}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-    <div className="budget-scroll" tabIndex="0" role="region" aria-label="Budżety zamknięte"><table><thead><tr><th>Dział</th><th>Budżet</th><th>Zatwierdzone</th><th>Niewykorzystane</th></tr></thead>
+    <div className="budget-scroll" tabIndex="0" role="region" aria-label="Budżety zamknięte"><table><caption className="sr-only">Archiwalne budżety działów</caption><thead><tr><th scope="col">Dział</th><th scope="col">Budżet</th><th scope="col">Zatwierdzone</th><th scope="col">Niewykorzystane</th></tr></thead>
       <tbody>{rows.filter(row=>row.period_id===period).map(row=><tr key={row.department_id}><th scope="row">{row.department_name}</th><td>{money(row.budget_cents)}</td><td>{money(row.spent)}</td><td>{money(row.budget_cents-row.spent)}</td></tr>)}</tbody></table></div></section>;
 }
 function Categories({data,create,saveLimit}) {
@@ -401,7 +402,7 @@ function CategoryReport({rows,period}) {
   return <section id="category-report" tabIndex={-1} className="request-form treasury-budgets" aria-label="Wykorzystanie kategorii"><h2>Wykorzystanie kategorii</h2>
     <div className="history-filters"><label>Okres kategorii<select value={current} onChange={e=>{setSelected(e.target.value);setDepartment('');}}>{periods.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
     <label>Dział kategorii<select value={department} onChange={e=>setDepartment(e.target.value)}><option value="">Wszystkie dostępne działy</option>{departments.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label></div>
-    {visible.length?<div className="budget-scroll" tabIndex="0" role="region" aria-label="Limity i wydatki kategorii"><table><thead><tr>{['Dział','Kategoria','Limit','Zatwierdzone','Oczekujące','Pozostały limit'].map(s=><th key={s} scope="col">{s}</th>)}</tr></thead><tbody>
+    {visible.length?<div className="budget-scroll" tabIndex="0" role="region" aria-label="Limity i wydatki kategorii"><table><caption className="sr-only">Limity i wydatki według kategorii</caption><thead><tr>{['Dział','Kategoria','Limit','Zatwierdzone','Oczekujące','Pozostały limit'].map(s=><th key={s} scope="col">{s}</th>)}</tr></thead><tbody>
       {visible.map(r=><tr key={r.department_id+'|'+r.category_id}><th scope="row">{r.department}</th><td>{r.category}</td><td>{r.limit_cents==null?'Bez limitu':money(r.limit_cents)}</td><td>{money(r.spent)}</td><td>{money(r.pending)}</td><td>{r.limit_cents==null?'—':money(r.limit_cents-r.spent)}</td></tr>)}</tbody></table></div>:<p>Brak limitów i wydatków kategorii dla wybranego okresu.</p>}</section>;
 }
 function CorrectionForm({row,save}) {
@@ -514,12 +515,12 @@ function FacultyDashboard({data}) {
     <div className="faculty-legend"><span>Rozliczone</span><span>Zatwierdzone, nierozliczone</span><span>Dostępne środki</span></div>
     <div className="faculty-metrics faculty-counts">{[['Oczekujące zgłoszenia',sum('pending_count')],['Brak dokumentów',sum('missing_count')],['Do weryfikacji',sum('review_count')],['Rozliczone zgłoszenia',sum('settled_count')]].map(([label,count])=><div key={label} className="faculty-metric"><small>{label}</small><strong>{count}</strong></div>)}</div>
     <p>Kwota oczekujących zgłoszeń: <strong>{money(sum('pending_cents'))}</strong></p>
-    <h3>Porównanie wykorzystania budżetów</h3><div className="budget-scroll" tabIndex="0" role="region" aria-label="Porównanie budżetów dashboardu"><table><thead><tr>{['Dział','Budżet','Zatwierdzone','Rozliczone','Dostępne','Wykorzystanie'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
+    <h3>Porównanie wykorzystania budżetów</h3><div className="budget-scroll" tabIndex="0" role="region" aria-label="Porównanie budżetów dashboardu"><table><caption className="sr-only">Porównanie wykorzystania budżetów</caption><thead><tr>{['Dział','Budżet','Zatwierdzone','Rozliczone','Dostępne','Wykorzystanie'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
       {visible.map(r=><tr key={r.department_id}><th scope="row">{r.department}</th><td>{money(r.budget_cents)}</td><td>{money(r.approved)}</td><td>{money(r.settled_cents)}</td><td>{money(r.budget_cents-r.approved)}</td><td><div className="usage-cell"><span>{r.budget_cents?pct(r.approved,r.budget_cents)+'%':'—'}</span>{r.budget_cents>0&&<div className="mini-track" aria-hidden="true"><span className={r.approved/r.budget_cents>=.9?'near-limit':''} style={{width:Math.min(100,pct(r.approved,r.budget_cents))+'%'}}/></div>}</div></td></tr>)}</tbody></table></div></>:<p>Brak danych dla tego okresu lub przypisanego działu.</p>}
     <small>Rozliczenie oznacza potwierdzenie dokumentów przez skarbnika, nie automatyczne zaksięgowanie płatności.</small>
   </section>;
 }
-const navigationIcons={
+const navigationIcons={accessibility:'M12 3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M4 8l8 2 8-2M12 10v5m0 0-5 6m5-6 5 6',
   dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   wallet:'M3 6h18v14H3z M3 6l14-4v4 M15 12h6v4h-6z',
   users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4',
@@ -551,7 +552,7 @@ function workspaceGroups(data) {
   if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
   if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
   const finance=data.ledger?[['invoices','Faktury i płatności','file',data.ledger.invoices.filter(r=>r.status==='overdue').length],...(data.ledger.suppliers?[['suppliers','Kontrahenci','building']]:[])]:[];
-  return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person']]],['Zarządzanie',management],['Raportowanie',reports]];
+  return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person'],['accessibility','Dostępność','accessibility']]],['Zarządzanie',management],['Raportowanie',reports]];
 }
 function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
@@ -619,6 +620,7 @@ function Club() {
   async function refreshWorkspace(){setData(await(local?localClub():api()));}
   const workspace=Boolean(!entry&&data&&!data.mustChangePassword);
   useAppearance(workspace?data.appearance:undefined);
+  useAccessibility(workspace?data.accessibility:undefined);
   const groups=workspace?workspaceGroups(data):[];
   const links=groups.flatMap(([,items])=>items);
   const aliases={'dashboard':'today','faculty-balance':'today','new-expense':'my-expenses','create-user':'users','budget-chart':'budget-report'};
@@ -626,17 +628,23 @@ function Club() {
   const active=links.some(([id])=>id===requested)?requested:'today';
   const roleHeading=data?.role==='admin'?'Administracja':data?.role==='treasurer'?'Decyzje skarbnika':data?.role==='manager'?'Panel kierownika działu':'Panel pracownika';
   const heading=active==='today'?roleHeading:links.find(([id])=>id===active)?.[1]||roleHeading;
-  const descriptions={invoices:'Rejestruj faktury i kontroluj rzeczywiste terminy oraz zapisane płatności.',suppliers:'Zarządzaj bazą dostawców i usługodawców.',analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi, hasłem i wyglądem aplikacji.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const descriptions={accessibility:'Ustaw czytelność i sposób poruszania się po aplikacji.',invoices:'Rejestruj faktury i kontroluj rzeczywiste terminy oraz zapisane płatności.',suppliers:'Zarządzaj bazą dostawców i usługodawców.',analytics:'Porównuj okresy, analizuj wydatki i pobieraj raporty finansowe.',calendar:'Planuj spotkania, terminy i przypomnienia.',notifications:'Sprawdzaj informacje o decyzjach, dokumentach i terminach.',profile:'Zarządzaj danymi kontaktowymi, hasłem i wyglądem aplikacji.',today:'Twój dzień i najważniejsze informacje finansowe w jednym miejscu.',users:'Twórz konta, przypisuj role i zarządzaj dostępem.',departments:'Zarządzaj strukturą i budżetami działów.',periods:'Zaplanuj nowy okres i zachowaj historię rozliczeń.', 'category-settings':'Ustal zasady wydatków dla poszczególnych kategorii.',audit:'Sprawdź, kto i kiedy wykonał operację.','my-expenses':'Zgłaszaj zakupy, sprawdzaj decyzje i dodawaj dokumenty.','decision-queue':'Rozpatrz oczekujące wnioski o wydatki.','budget-report':'Porównaj dostępne środki i wykorzystanie budżetów.','decision-history':'Znajdź decyzje, dokumenty i rozliczenia.','category-report':'Porównaj wykorzystanie limitów kategorii.',corrections:'Sprawdź historię zmian zatwierdzonych kwot.',archives:'Przeglądaj zamknięte okresy finansowe.',legacy:'Wcześniejsze zgłoszenia organizacji.'};
+  const previousView=React.useRef(null);
+  useEffect(()=>{
+    const view=workspace?data.id+':'+active:'guest';
+    if(previousView.current!==null&&previousView.current!==view)document.getElementById('main-content-heading')?.focus();
+    previousView.current=view;
+  },[workspace,data?.id,active]);
   const usersProps=workspace&&data.role==='admin'?{
     data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
     reset:async id=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return token;}const result=await api('/users/'+id+'/reset',{});setData(result.data);return result.token;}
   }:null;
-  return <><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
-    {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
+  return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
+    {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
     {data&&!entry&&<button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data} groups={groups} active={active} navigate={navigate}/>}<div className={workspace?'workspace-content':'access-content'} data-view={workspace?active:undefined}>
-    <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
+    <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1 id="main-content-heading" tabIndex={-1}>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
     {error&&<p role="alert">{error}</p>}
     {workspace&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {workspace?<div className="view-body" key={data.id+'-'+active}>
@@ -646,6 +654,7 @@ function Club() {
         {data.role==='treasurer'&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
       {active==='calendar'&&<EventCalendar data={data} save={input=>workspaceSave('/calendar','calendar',input)}/>}
       {active==='notifications'&&<Notifications items={data.notifications} mark={input=>workspaceSave('/notifications/read','notificationRead',input)} refresh={refreshWorkspace} navigate={navigate}/>}
+      {active==='accessibility'&&<AccessibilitySettings preferences={data.accessibility} save={input=>workspaceSave('/accessibility','accessibility',input)}/>}
       {active==='profile'&&<><AppearanceSettings appearance={data.appearance} save={input=>workspaceSave('/appearance','appearance',input)}/><Profile data={data} roleLabel={roles[data.role]} save={input=>workspaceSave('/profile','profile',input)} changePassword={changeFirstPassword}/></>}
       {active==='my-expenses'&&data.role==='member'&&<Budget data={data} save={save} documents={documents}/>}
       {active==='decision-queue'&&data.role==='treasurer'&&<Treasury data={data} decide={decide} correct={correct} documents={documents}/>}
