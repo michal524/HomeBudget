@@ -1,3 +1,4 @@
+import {installModules} from './modules.js';
 import { accessibilitySchema } from './accessibility.js';
 import { appearanceSchema } from './appearance.js';
 import { invoiceSchema } from './invoices.js';
@@ -84,8 +85,9 @@ export function useClubDb(operation) {
     if(installAppearance) db.run(appearanceSchema);
     const installAccessibility=!has('member_accessibility');
     if(installAccessibility) db.run(accessibilitySchema);
+    const installAccess=installModules((sql,params)=>{let r;db.each(sql,params,row=>{r??=row;});return r;},(sql,params)=>db.run(sql,params),sql=>db.run(sql));
     const result = operation(db);
-    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || installAccessibility || result.changed };
+    return { value:result.value, changed:fresh || old || migrate || installLogin || installProfiles || installSecurity || installPermissions || installPeriods || installCategories || installCorrections || installDocuments || installFaculty || installFirstPassword || installWorkspace || installInvoices || installAppearance || installAccessibility || installAccess || result.changed };
   }, './instytucja.sqlite');
 }
 

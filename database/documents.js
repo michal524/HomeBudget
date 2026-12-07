@@ -1,3 +1,4 @@
+import {documentAccess,canModule} from './modules.js';
 import { effectiveCents, correctionRevision } from './corrections.js';
 export const maxDocumentBytes=3*1024*1024;
 export const maxDocuments=6;
@@ -28,7 +29,7 @@ export class DocumentError extends Error {
 }
 const fail=(message,status)=>{throw new DocumentError(message,status);};
 const metadata='d.id,d.expense_id,d.kind,d.name,d.mime,d.size_bytes,d.created_at';
-const canRead=(expense,actor)=>actor.role!=='manager' && (expense.member_id===actor.id ||
+const canRead=(expense,actor)=>(!actor.modules||documentAccess(actor,expense)) && actor.role!=='manager' && (expense.member_id===actor.id ||
   actor.role==='treasurer' && (expense.status!=='pending'||actor.permissions.decide_expenses));
 const proofCount=expense=>`(SELECT COUNT(*) FROM expense_documents doc WHERE doc.expense_id=${expense}.id AND doc.kind<>'quote')`;
 export function expenseDocumentState(get,rows,actor,expenseId) {
@@ -41,8 +42,8 @@ export function expenseDocumentState(get,rows,actor,expenseId) {
   const settled=reviews.some(r=>r.revision===expense.revision&&r.proof_count===expense.proof_count);
   return {documents,reviews,revision:expense.revision,proof_count:expense.proof_count,
     status:expense.status!=='approved'?null:settled?'settled':expense.proof_count?'review':'awaiting',
-    canUpload:expense.member_id===actor.id&&['pending','approved'].includes(expense.status)&&documents.length<maxDocuments,
-    canSettle:expense.status==='approved'&&actor.role==='treasurer'&&actor.permissions.decide_expenses&&expense.member_id!==actor.id&&expense.proof_count>0&&!settled};
+    canUpload:(!actor.modules||canModule(actor,'my-expenses'))&&expense.member_id===actor.id&&['pending','approved'].includes(expense.status)&&documents.length<maxDocuments,
+    canSettle:(!actor.modules||canModule(actor,'decision-history'))&&expense.status==='approved'&&actor.role==='treasurer'&&actor.permissions.decide_expenses&&expense.member_id!==actor.id&&expense.proof_count>0&&!settled};
 }
 export function attachDocument(get,run,actor,expenseId,id,input) {
   const expense=get('SELECT id,member_id,status FROM expenses WHERE id=?',[expenseId]);
