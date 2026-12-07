@@ -1,3 +1,4 @@
+import {changeAccessRequest} from './access-workflow.js';
 import {moduleState,requireModule,saveModules,restrictWorkspace} from './modules.js';
 import { saveAccessibility } from './accessibility.js';
 import { saveAppearance } from './appearance.js';
@@ -39,7 +40,10 @@ export function localClub(input) {
     const actor={id,role,permissions,departmentId:departmentId??null,modules:moduleState(get,rows,id,role)};
     if(input){const checks=[['invoice',String(input.invoice?.action||'').startsWith('supplier_')?'suppliers':'invoices'],['calendar','calendar'],['notificationRead','notifications'],['document','my-expenses'],['settlement','decision-history'],['correction','corrections'],['category','category-settings'],['categoryLimit','category-settings'],['period','periods'],['accountStatus','users'],['assignment','users'],['moduleAccess','users'],['department','departments'],['decision','decision-queue']];for(const [field,key] of checks)if(input[field])requireModule(actor,key);if(input.correction)requireModule(actor,'decision-history');}
     if(input?.downloadDocument) return {value:readDocument(get,actor,input.downloadDocument)};
-    if(input?.moduleAccess){
+    if(input?.accessWorkflow){
+      const change=changeAccessRequest(get,rows,run,actor,crypto.randomUUID(),input.accessWorkflow);
+      audit(change.targetId,'access_'+change.action,{requestId:change.id,departmentId:change.departmentId,status:change.status});if(change.change)audit(change.targetId,'modules_changed',change.change);
+    }else if(input?.moduleAccess){
       const {id:target,...change}=input.moduleAccess;const details=saveModules(get,rows,run,target,change);audit(target,'modules_changed',details);
     }else if(input?.invoice){
       const change=changeInvoice(get,run,actor,crypto.randomUUID(),input.invoice,localToday());
@@ -130,7 +134,7 @@ export function localClub(input) {
       department:rows(departmentQuery,[updatedDept ?? null])[0],requests:role==='manager'?[]:rows(employeeExpenses,[id]),
       departments:role === 'admin' ? rows('SELECT id,name,budget_cents FROM departments ORDER BY name') : [],
       users:role === 'admin' ? rows(directoryQuery)
-        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login,modules:moduleState(get,rows,user.id,user.role)})) : [],
+        .map(user=>({...user, alias:demoAccounts.find(account=>account.id===user.id)?.login,declared_department_id:get('SELECT department_id FROM department_declarations WHERE member_id=?',[user.id])?.department_id,modules:moduleState(get,rows,user.id,user.role)})) : [],
       audit:role === 'admin' ? rows(auditQuery) : undefined,
       budgets:updatedPermissions.budgets === 'all' ? rows(allBudgets) : updatedPermissions.budgets === 'department' ? rows(departmentQuery,[updatedDept]) : undefined,
       history:updatedPermissions.history === 'all' ? rows(decisionHistory) : updatedPermissions.history === 'department' ? rows(departmentHistory,[updatedDept]) : undefined,

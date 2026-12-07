@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { demoAccounts, enterDemo, inviteDepartment, issueInvite } from './database/demo-accounts.js';
+import {RegistrationFields} from './ui/AccessWorkflow.jsx';
+import { demoAccounts, enterDemo, inviteDepartment, issueInvite, demoRegistrationDepartments } from './database/demo-accounts.js';
 
 export function Invitations({ departments }) {
   const [link,setLink] = useState('');
@@ -22,6 +23,7 @@ export function Invitations({ departments }) {
 }
 
 export function DemoEntry({ token, signedIn, cancel, recover, notice }) {
+  const [register,setRegister]=useState(false);
   const [department,setDepartment] = useState('');
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
@@ -33,18 +35,20 @@ export function DemoEntry({ token, signedIn, cancel, recover, notice }) {
     const values = new FormData(event.currentTarget);
     setBusy(true);
     try {
-      await enterDemo(values.get('login'),values.get('password'),token);
+      await enterDemo(values.get('login'),values.get('password'),token,register&&!token?Object.fromEntries(values):undefined);
       await signedIn();
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section className="account"><h2>{token ? 'Rejestracja z zaproszenia' : 'Zaloguj się'}</h2>
+  return <section className="account"><h2>{token ? 'Rejestracja z zaproszenia' : register?'Nowe konto pracownika':'Zaloguj się'}</h2>
     {department && <p>Twój dział: <strong>{department}</strong></p>}
     {(!token || department) && <form onSubmit={submit}>
       <label>Login<input name="login" autoComplete="username" required minLength="3" maxLength="48"/></label>
-      <label>Hasło<input name="password" type="password" autoComplete={token ? 'new-password' : 'current-password'} required minLength="8" maxLength="128"/></label>
-      <button disabled={busy}>{token ? 'Utwórz konto' : 'Zaloguj się'}</button>
+      <label>Hasło<input name="password" type="password" autoComplete={token||register ? 'new-password' : 'current-password'} required minLength="8" maxLength="128"/></label>
+      {register&&!token&&<RegistrationFields load={demoRegistrationDepartments}/>}
+      <button disabled={busy}>{token||register ? 'Utwórz konto' : 'Zaloguj się'}</button>
     </form>}
+    {!token&&<button className="secondary" disabled={busy} onClick={()=>{setRegister(!register);setMessage('');}}>{register?'Mam już konto':'Załóż konto'}</button>}
     {!token && <details><summary>Dane do testowania</summary>
       <ul>{demoAccounts.map(account=><li key={account.id}>{account.label}<strong>{account.login}</strong></li>)}</ul>
       <p>Hasło kont testowych: <strong>BudzetDemo1</strong></p></details>}
