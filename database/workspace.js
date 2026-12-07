@@ -1,3 +1,4 @@
+import { readAppearance } from './appearance.js';
 import { invoiceSnapshot, invoiceNotifications } from './invoices.js';
 import { analyticsSnapshot } from './analytics.js';
 import { profileValues } from './profiles.js';
@@ -115,6 +116,7 @@ export function notificationItems(result,today=localToday()){
 export function enrichWorkspace(get,rows,actor,result){
  const scoped={...actor,departmentId:result.department?.id??null};
  result.events=eventRows(rows,scoped);
+ result.appearance=readAppearance(get,actor.id);
  result.contact=get('SELECT phone FROM member_contacts WHERE member_id=?',[actor.id])||{phone:''};
  result.account=get('SELECT created_at,last_login FROM account_state WHERE member_id=?',[actor.id])||{};
  result.calendarToday=localToday();
