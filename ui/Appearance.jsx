@@ -36,8 +36,8 @@ export function AppearanceSettings({appearance,save}){
  return <section className="request-form appearance-settings" aria-label="Ustawienia wyglądu">
   <h2>Wygląd</h2>
   <div className="appearance-compact">
-   <label>Motyw<select name="theme" value={saved.theme} disabled={busy} onChange={e=>apply({...saved,theme:e.target.value})}><option value="light">Jasny</option><option value="dark">Ciemny</option><option value="system">Systemowy</option></select></label>
-   <label>Kolor akcentu<span className="accent-select"><i style={{backgroundColor:accentOptions[saved.accent]?.color}} aria-hidden="true"/><select name="accent" value={saved.accent} disabled={busy} onChange={e=>apply({...saved,accent:e.target.value})}>{Object.entries(accentOptions).map(([id,opt])=><option key={id} value={id}>{opt.label}</option>)}</select></span></label>
+   <label>Motyw<select aria-label="Motyw" name="theme" value={saved.theme} disabled={busy} onChange={e=>apply({...saved,theme:e.target.value})}><option value="light">Jasny</option><option value="dark">Ciemny</option><option value="system">Systemowy</option></select></label>
+   <label>Kolor akcentu<span className="accent-select"><i style={{backgroundColor:accentOptions[saved.accent]?.color}} aria-hidden="true"/><select aria-label="Kolor akcentu" name="accent" value={saved.accent} disabled={busy} onChange={e=>apply({...saved,accent:e.target.value})}>{Object.entries(accentOptions).map(([id,opt])=><option key={id} value={id}>{opt.label}</option>)}</select></span></label>
    <button className="secondary appearance-reset" type="button" disabled={busy||(saved.theme===defaultAppearance.theme&&saved.accent===defaultAppearance.accent)} onClick={()=>apply(defaultAppearance)}>Przywróć domyślny</button>
   </div>
   <p role="status">{busy?'Zapisywanie…':message}</p>

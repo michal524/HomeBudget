@@ -525,6 +525,7 @@ try {
     await appearancePanel.getByText('Zapisano ustawienia wyglądu.').waitFor();
   }
   await checkAppearance('light','green');
+  await appearancePanel.getByLabel('Kolor akcentu',{exact:true}).waitFor();
   assert.equal(await appearancePanel.getByLabel('Kolor akcentu',{exact:true}).locator('option').count(),6);
   assert.equal(await appearancePanel.getByLabel('Motyw',{exact:true}).locator('option').count(),3);
   assert.equal(await appearancePanel.locator('.appearance-preview').count(),0);
