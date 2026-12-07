@@ -24,4 +24,5 @@ jobs:
       - run: npm ci
       - run: node test-club.js
       - run: node test-mail.mjs
+      - run: node test-modules.mjs
       - run: node test-local-server.mjs

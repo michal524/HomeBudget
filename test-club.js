@@ -1,3 +1,4 @@
+import {moduleKeys} from './database/modules.js';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { clubRouter } from './club-api.js';
@@ -53,6 +54,8 @@ try {
     const id = users.find(user=>user.login===login).id;
     const response = await request('/users/'+id,{role,departmentId},admin);
     assert.equal(response.status,200);
+    const user=(await response.json()).users.find(u=>u.id===id);
+    assert.equal((await request('/users/'+id+'/modules',{grants:moduleKeys,expectedRevision:user.modules.revision},admin)).status,200);
   }
   const unit = {name:'Wydział Fizyki',budgetCents:125075};
   assert.equal((await request('/departments',unit,a)).status,403);
@@ -493,6 +496,10 @@ try {
   const newUser=createdData.users.find(u=>u.login===newAccount.login);
   assert.equal(newUser.role,'manager');
   assert.equal(newUser.must_change_password,1);
+  assert.deepEqual(newUser.modules.grants,[]);
+  assert.ok(!newUser.modules.reviewed);
+  assert.ok(createdData.notifications.some(n=>n.key==='new-account:'+newUser.id));
+  assert.equal((await request('/users/'+newUser.id+'/modules',{grants:moduleKeys,expectedRevision:0},admin)).status,200);
   assert.ok(!JSON.stringify(createdData).includes(newAccount.password));
   assert.equal((await request('/users',newAccount,admin)).status,409);
   const newLogin=await request('/login',{login:newAccount.login,password:newAccount.password});

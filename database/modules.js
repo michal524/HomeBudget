@@ -71,7 +71,7 @@ export function restrictWorkspace(result,actor){
  if(!['dashboard','my-expenses','budget-report','category-report','analytics','archives','decision-history','decision-queue','invoices','corrections','legacy'].some(has))delete result.period;
  result.permissions={...result.permissions,submit_expenses:result.permissions.submit_expenses&&has('my-expenses'),decide_expenses:result.permissions.decide_expenses&&(has('decision-queue')||has('decision-history')||has('invoices')||has('suppliers'))};
  if(!has('notifications'))result.notifications=[];
- else result.notifications=(result.notifications||[]).filter(n=>n.route==='today'?has('dashboard')||(n.type!=='budget'&&has('my-expenses')):has(n.route));
+ else result.notifications=(result.notifications||[]).filter(n=>n.route==='today'?(n.type==='budget'?has('dashboard')||has('my-expenses'):has('my-expenses')):has(n.route));
  return result;
 }
 export function newAccountNotices(rows,actor){

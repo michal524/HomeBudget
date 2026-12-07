@@ -1,3 +1,5 @@
+import { ModuleAccess } from './ui/ModuleAccess.jsx';
+import { canModule } from './database/modules.js';
 import { MailSecurity } from './ui/MailSecurity.jsx';
 import { Today } from './ui/Today.jsx';
 import { AccessibilitySettings, useAccessibility } from './ui/Accessibility.jsx';
@@ -236,7 +238,7 @@ function FirstPassword({change,logout}) {
       <button disabled={busy}>Zapisz nowe hasło</button></form>
     <p role="status">{message}</p></section>;
 }
-function Users({ data, update, changeStatus, reset }) {
+function Users({ data, update, changeStatus, reset, saveModules }) {
   const [resetCode,setResetCode] = useState('');
   const [confirm,setConfirm] = useState(null);
   const [query,setQuery] = useState('');
@@ -267,7 +269,7 @@ function Users({ data, update, changeStatus, reset }) {
     <label className="search"><span className="sr-only">Szukaj użytkownika</span><input type="search" placeholder="Szukaj użytkownika…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
     <ul className="people">{visible.map(user=><li key={user.id}>
       <div className="person"><span className={'avatar '+user.role} aria-hidden="true">{user.login.slice(0,2).toLocaleUpperCase('pl')}</span>
-      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small><span className={"account-state "+(user.blocked?"blocked":"enabled")}>{user.blocked ? 'Zablokowane' : 'Aktywne'}</span></small>{Boolean(user.must_change_password)&&<small>Wymagana zmiana hasła</small>}<small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
+      <div><strong>{[user.first_name,user.last_name].filter(Boolean).join(' ') || user.login}</strong>{(user.first_name || user.last_name) && <small>{user.login}</small>}{user.job_title && <small>{user.job_title}</small>}<small><span className={"account-state "+(user.blocked?"blocked":"enabled")}>{user.blocked ? 'Zablokowane' : 'Aktywne'}</span></small>{Boolean(user.must_change_password)&&<small>Wymagana zmiana hasła</small>}{user.modules&&!user.modules.reviewed&&<small className="module-pending">Oczekuje na nadanie dostępu</small>}<small>Utworzono: {time(user.created_at)}</small><small>Ostatnie logowanie: {time(user.last_login)}</small>{user.alias && user.alias!==user.login && <small>{user.alias}</small>}</div></div>
       <span className="unit">{department(user.department_id)}</span><span className={'role-tag '+user.role}>{roles[user.role]}</span>
       <button className="secondary edit" disabled={busy} aria-expanded={editing===user.id} aria-label={'Edytuj konto '+user.login} onClick={()=>{setEditing(editing===user.id?null:user.id);setMessage('');}}>Edytuj</button>
       {editing===user.id && <div className="account-actions"><button type="button" className="secondary" disabled={busy || user.id===data.id} onClick={()=>setConfirm({id:user.id,action:'status'})}>{user.blocked?'Odblokuj konto':'Zablokuj konto'}</button>
@@ -293,7 +295,7 @@ function Users({ data, update, changeStatus, reset }) {
           <small>Uprawnienia do operacji obowiązują tylko dla wskazanej roli. Kierownik działu ma wyłącznie podgląd finansowy swojego działu, niezależnie od ustawień dodatkowych. Skarbnik zawsze widzi oba raporty; można wyłączyć podejmowanie decyzji. Pracownik zachowuje podgląd własnych zgłoszeń i podstawowych danych swojego działu.</small>
         </fieldset>
         <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
-      </form>}</li>)}</ul>
+      </form>}{editing===user.id&&user.modules&&<ModuleAccess key={user.id+'-'+user.modules.revision+'-'+user.role} user={user} save={saveModules}/>}</li>)}</ul>
     {!visible.length && <p>Brak kont pasujących do wyszukiwania.</p>}<p role="status">{message}</p>{resetCode && <div className="reset-code"><p>Kod ważny 15 minut. Przekaż go użytkownikowi bezpiecznym kanałem. Nie zapisuj go w dzienniku.</p><input aria-label="Kod resetowania" readOnly value={resetCode} onFocus={e=>e.target.select()}/><button className="secondary" onClick={()=>setResetCode('')}>Ukryj kod</button></div>}</section>;
 }
 function Departments({ data, save }) {
@@ -328,7 +330,7 @@ function Departments({ data, save }) {
       <button type="button" className="secondary" disabled={busy} onClick={()=>open(null)}>Anuluj</button>
     </form>}<p role="status">{message}</p></section>;
 }
-const auditLabels = {mail_verify:'Weryfikacja adresu bezpieczeństwa',mail_enable:'Włączenie kodów logowania',mail_disable:'Wyłączenie kodów logowania',mail_login_verified:'Logowanie z kodem e-mail',mail_recovery_used:'Użycie kodu awaryjnego',mail_owner_recovery:'Odzyskanie przez właściciela instalacji',password_reset_completed:'Zresetowano hasło',supplier_create:'Dodanie kontrahenta',supplier_update:'Edycja kontrahenta',supplier_status:'Zmiana statusu kontrahenta',invoice_create:'Rejestracja faktury',invoice_void:'Anulowanie faktury',payment_add:'Rejestracja płatności',payment_reverse:'Odwrócenie zapisu płatności',profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
+const auditLabels = {modules_changed:'Zmiana dostępu do modułów',mail_verify:'Weryfikacja adresu bezpieczeństwa',mail_enable:'Włączenie kodów logowania',mail_disable:'Wyłączenie kodów logowania',mail_login_verified:'Logowanie z kodem e-mail',mail_recovery_used:'Użycie kodu awaryjnego',mail_owner_recovery:'Odzyskanie przez właściciela instalacji',password_reset_completed:'Zresetowano hasło',supplier_create:'Dodanie kontrahenta',supplier_update:'Edycja kontrahenta',supplier_status:'Zmiana statusu kontrahenta',invoice_create:'Rejestracja faktury',invoice_void:'Anulowanie faktury',payment_add:'Rejestracja płatności',payment_reverse:'Odwrócenie zapisu płatności',profile_updated:'Aktualizacja własnego profilu',calendar_create:'Dodanie wydarzenia',calendar_update:'Edycja wydarzenia',calendar_delete:'Usunięcie wydarzenia',user_created:'Utworzenie konta',password_changed:'Zmiana hasła',document_attached:'Dołączenie dokumentu',expense_settled:'Rozliczenie wydatku',expense_corrected:'Korekta finansowa',category_created:'Utworzenie kategorii',category_limit_changed:'Zmiana limitu kategorii',period_opened:'Otwarcie okresu budżetowego',user_updated:'Edycja konta i uprawnień',account_blocked:'Blokada konta',account_unblocked:'Odblokowanie konta',password_reset_issued:'Wydanie kodu resetowania',department_change:'Zmiana budżetu lub działu'};
 function Audit({rows=[],departments=[],categories=[]}) {
   const [query,setQuery]=useState(''),[action,setAction]=useState(''),[limit,setLimit]=useState(15);
   const items=rows.map(row=>({row,facts:auditFacts(row,departments,categories),label:auditLabels[row.action]||'Inna operacja'}));
@@ -554,7 +556,7 @@ function NavigationIcon({name}) {
 function workspaceGroups(data) {
   const overview=[['today','Strona główna','dashboard']],management=[],reports=[];
   if(data.role==='member')overview.push(['my-expenses','Moje wydatki','wallet']);
-  if(data.role==='treasurer'&&data.permissions?.decide_expenses)overview.push(['decision-queue','Do decyzji','check',data.queue.length]);
+  if(data.role==='treasurer'&&data.permissions?.decide_expenses)overview.push(['decision-queue','Do decyzji','check',(data.queue||[]).length]);
   if(data.role==='admin')management.push(['users','Użytkownicy i konta','users'],['departments','Działy organizacji','building'],['periods','Okresy budżetowe','calendar'],['category-settings','Kategorie i limity','list'],['audit','Dziennik operacji','history']);
   if(data.analytics?.allocations.length)reports.push(['analytics','Analizy finansowe','chart']);
   if(data.budgets)reports.push(['budget-report','Budżety i wykresy','chart']);
@@ -564,7 +566,7 @@ function workspaceGroups(data) {
   if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
   if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
   const finance=data.ledger?[['invoices','Faktury i płatności','file',data.ledger.invoices.filter(r=>r.status==='overdue').length],...(data.ledger.suppliers?[['suppliers','Kontrahenci','building']]:[])]:[];
-  return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person'],['accessibility','Dostępność','accessibility']]],['Zarządzanie',management],['Raportowanie',reports]];
+  return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person'],['accessibility','Dostępność','accessibility']]],['Zarządzanie',management],['Raportowanie',reports]].map(([label,items])=>[label,items.filter(([id])=>canModule(data,id))]);
 }
 function WorkspaceNav({data,groups,active,navigate}) {
   return <nav className="workspace-nav" aria-label="Nawigacja panelu">
@@ -648,22 +650,22 @@ function Club() {
     previousView.current=view;
   },[workspace,data?.id,active]);
   const usersProps=workspace&&data.role==='admin'?{
-    data,update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
+    data,saveModules:async(id,input)=>setData(await(local?localClub({moduleAccess:{id,...input}}):api('/users/'+id+'/modules',input))),update:async(id,input)=>setData(await(local?localClub({assignment:{id,...input}}):api('/users/'+id,input))),
     changeStatus:async(id,blocked)=>setData(await(local?localClub({accountStatus:{id,blocked}}):api('/users/'+id+'/status',{blocked}))),
     reset:async(id,sendEmail=false)=>{if(local){const token=await issueDemoReset(id);setData(await localClub());return {token};}const result=await api('/users/'+id+'/reset',{sendEmail});setData(result.data);return result;}
   }:null;
   return <><a className="skip-link" href="#main-content-heading" onClick={e=>{e.preventDefault();document.getElementById("main-content-heading")?.focus();}}>Przejdź do treści głównej</a><header className="app-header"><strong><i className="brand-mark" aria-hidden="true"/><span className="brand-title">{brandName}</span></strong><span className="header-account">{entry?'Zaproszenie':[data?.own?.first_name,data?.own?.last_name].filter(Boolean).join(' ')||data?.login||(local?'Demo · zapis na urządzeniu':'Panel organizacji')}{workspace&&<small>{roles[data.role]}</small>}</span>
-    {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button><button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button><button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
+    {workspace&&<div className="header-tools"><button type="button" className="secondary icon-action" aria-label="Otwórz ustawienia dostępności" title="Dostępność" onClick={()=>navigate("accessibility")}><NavigationIcon name="accessibility"/></button>{canModule(data,'notifications')&&<button type="button" className="secondary icon-action" aria-label={'Powiadomienia: '+(data.notifications||[]).filter(n=>!n.read).length+' nowych'} title="Powiadomienia" onClick={()=>navigate('notifications')}><NavigationIcon name="bell"/>{(data.notifications||[]).some(n=>!n.read)&&<span className="notification-badge">{Math.min(99,data.notifications.filter(n=>!n.read).length)}{data.notifications.filter(n=>!n.read).length>99?'+':''}</span>}</button>}<button type="button" className="secondary icon-action" aria-label="Otwórz mój profil" title="Mój profil" onClick={()=>navigate('profile')}><NavigationIcon name="person"/></button></div>}
     {data&&!entry&&<button className="secondary" onClick={logout}>Wyloguj</button>}</header>
     <main className={workspace?'workspace':'access-page'}>{workspace&&<WorkspaceNav key={data.id} data={data} groups={groups} active={active} navigate={navigate}/>}<div className={workspace?'workspace-content':'access-content'} data-view={workspace?active:undefined}>
     <div className="page-title">{workspace&&<small className="page-eyebrow">{active==='today'?'Pulpit':groups.find(([,items])=>items.some(([id])=>id===active))?.[0]} / {roles[data.role]}</small>}<h1 id="main-content-heading" tabIndex={-1}>{entry?'Konto pracownika':!data?brandName:data.mustChangePassword?'Pierwsze logowanie':heading}</h1>{!workspace&&<Pavilion/>}{workspace&&<p className="page-description">{descriptions[active]}</p>}</div>
     {error&&<p role="alert">{error}</p>}
-    {workspace&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
+    {workspace&&data.period&&<p className="active-period">Aktywny okres budżetowy: <strong>{data.period.label}</strong></p>}
     {workspace?<div className="view-body" key={data.id+'-'+active}>
-      {active==='today'&&<><Today name={data.own?.first_name||data.login}/><UpcomingEvents events={data.events} today={data.calendarToday} navigate={navigate}/><QuickLinks data={data} groups={groups} navigate={navigate}/>{data.dashboard&&<FacultyDashboard key={data.period.id} data={data}/>}
-        {data.role==='member'&&<Budget data={data} save={save} documents={documents} summaryOnly/>}
-        {data.role==='manager'&&<p className="role-notice">Tryb kierownika: podgląd finansów własnego działu, bez operacji finansowych.</p>}
-        {data.role==='treasurer'&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
+      {active==='today'&&<><Today name={data.own?.first_name||data.login}/>{!data.modules?.reviewed&&<p className="role-notice" role="status">Twoje konto oczekuje na nadanie dostępu przez administratora.</p>}{canModule(data,'calendar')&&<UpcomingEvents events={data.events} today={data.calendarToday} navigate={navigate}/>}<QuickLinks data={data} groups={groups} navigate={navigate}/>{data.dashboard&&<FacultyDashboard key={data.period.id} data={data}/>}
+        {data.role==='member'&&canModule(data,'dashboard')&&<Budget data={data} save={save} documents={documents} summaryOnly/>}
+        {data.role==='manager'&&canModule(data,'dashboard')&&<p className="role-notice">Tryb kierownika: podgląd finansów własnego działu, bez operacji finansowych.</p>}
+        {data.role==='treasurer'&&canModule(data,'decision-queue')&&!data.permissions?.decide_expenses&&<p className="role-notice">Tryb tylko do odczytu. Nie masz uprawnienia do podejmowania decyzji.</p>}</>}
       {active==='calendar'&&<EventCalendar data={data} save={input=>workspaceSave('/calendar','calendar',input)}/>}
       {active==='notifications'&&<Notifications items={data.notifications} mark={input=>workspaceSave('/notifications/read','notificationRead',input)} refresh={refreshWorkspace} navigate={navigate}/>}
       {active==='accessibility'&&<AccessibilitySettings preferences={data.accessibility} save={input=>workspaceSave('/accessibility','accessibility',input)}/>}
@@ -679,7 +681,7 @@ function Club() {
       {active==='suppliers'&&data.ledger?.suppliers&&<Suppliers ledger={data.ledger} save={input=>workspaceSave('/invoices','invoice',input)}/>}
       {active==='analytics'&&data.analytics&&<Analytics data={data}/>}
       {active==='budget-report'&&data.budgets&&<><TreasuryReport budgets={data.budgets} view="budgets"/><BudgetChart budgets={data.budgets}/></>}
-      {active==='decision-history'&&data.history&&<TreasuryReport budgets={data.budgets} history={data.history} view="history" correctionData={data} correct={data.role==='treasurer'?correct:undefined} documents={documents}/>}
+      {active==='decision-history'&&data.history&&<TreasuryReport budgets={data.budgets} history={data.history} view="history" correctionData={data} correct={data.role==='treasurer'&&canModule(data,'corrections')?correct:undefined} documents={documents}/>}
       {active==='category-report'&&data.categoryTotals&&<CategoryReport key={data.period.id} rows={data.categoryTotals} period={data.period}/>}
       {active==='corrections'&&<CorrectionHistory rows={data.corrections}/>}
       {active==='archives'&&<Archive rows={data.archives}/>}
