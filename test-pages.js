@@ -509,6 +509,38 @@ try {
   assert.deepEqual(await page.getByLabel('Dział analizy').locator('option').evaluateAll(elements=>elements.map(e=>e.value)),['','architecture']);
   assert.equal(await page.getByRole('region',{name:'Analiza działów'}).getByText('Dział Informatyki',{exact:true}).count(),0);
   await go('profile');
+  const appearancePanel=page.getByRole('region',{name:'Ustawienia wyglądu'});
+  const themeRoot=page.locator('html');
+  async function checkAppearance(theme,accent){
+    await page.waitForFunction(([theme,accent])=>document.documentElement.dataset.theme===theme&&document.documentElement.dataset.accent===accent,[theme,accent]);
+  }
+  async function chooseAppearance(theme,accent){
+    await appearancePanel.locator('input[name="theme"][value="'+theme+'"]').check();
+    await appearancePanel.locator('input[name="accent"][value="'+accent+'"]').check();
+    await appearancePanel.getByRole('button',{name:'Zapisz wygląd'}).click();
+    await appearancePanel.getByText('Zapisano ustawienia wyglądu.').waitFor();
+  }
+  await checkAppearance('light','green');
+  assert.equal(await appearancePanel.locator('input[name="accent"]').count(),6);
+  assert.equal(await appearancePanel.locator('input[name="theme"]').count(),3);
+  await appearancePanel.locator('input[name="theme"][value="dark"]').check();
+  await appearancePanel.locator('input[name="accent"][value="blue"]').check();
+  assert.equal(await appearancePanel.locator('.appearance-preview').getAttribute('data-theme'),'dark');
+  assert.equal(await appearancePanel.locator('.appearance-preview').getAttribute('data-accent'),'blue');
+  await checkAppearance('light','green');
+  await chooseAppearance('dark','blue');
+  await checkAppearance('dark','blue');
+  assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(17, 24, 39)');
+  assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(29, 41, 57)');
+  await page.reload();
+  await appearancePanel.waitFor();await checkAppearance('dark','blue');
+  await page.emulateMedia({colorScheme:'light'});
+  await chooseAppearance('system','purple');
+  await checkAppearance('light','purple');
+  await page.emulateMedia({colorScheme:'dark'});
+  await checkAppearance('dark','purple');
+  await page.emulateMedia({colorScheme:'light'});
+  await checkAppearance('light','purple');
   await page.getByLabel('Imię w profilu').fill('Janusz');
   await page.getByLabel('Nazwisko w profilu').fill('Testowy');
   await page.getByLabel('E-mail w profilu').fill('janusz@example.test');
@@ -533,6 +565,10 @@ try {
   await page.reload();
   await privateNotice.getByText('Kalendarz · Przeczytane').waitFor();
   await switchAccount('admin@demo');
+  await go('profile');
+  await checkAppearance('light','green');
+  await chooseAppearance('dark','burgundy');
+  await checkAppearance('dark','burgundy');
   await go('calendar');
   assert.equal(await page.getByText('Prywatny termin testowy',{exact:true}).count(),0);
   await page.getByRole('button',{name:'Dodaj wydarzenie'}).click();
@@ -541,6 +577,10 @@ try {
   await page.getByRole('button',{name:'Zapisz wydarzenie'}).click();
   await page.getByText('Zapisano wydarzenie.').waitFor();
   await switchAccount('pracownik@demo');
+  await go('profile');
+  await checkAppearance('light','green');
+  await chooseAppearance('dark','amber');
+  await checkAppearance('dark','amber');
   await go('calendar');
   await dayList.getByText('Spotkanie organizacji testowe',{exact:true}).waitFor();
   assert.equal(await dayList.getByRole('button',{name:'Edytuj',exact:true}).count(),0);
@@ -585,6 +625,31 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.setViewportSize({width:1280,height:800});
+  await checkAppearance('dark','burgundy');
+  // Traverse every accessible view in dark mode, checking that the shared
+  // surface and foreground palette applies, without removing existing controls.
+  const viewIds=await nav.locator('a').evaluateAll(links=>links.map(a=>a.hash.slice(1)));
+  for(const id of viewIds){
+    await go(id);await checkAppearance('dark','burgundy');
+    const colors=await page.locator('.workspace-content').evaluate(el=>({ink:getComputedStyle(el).color,bg:getComputedStyle(document.body).backgroundColor}));
+    assert.equal(colors.ink,'rgb(231, 237, 245)');assert.equal(colors.bg,'rgb(17, 24, 39)');
+    const panel=page.locator('.view-body .request-form').first();
+    if(await panel.count())assert.equal(await panel.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(29, 41, 57)');
+  }
+  await go('profile');
+  await appearancePanel.getByRole('button',{name:'Przywróć domyślny'}).click();
+  await appearancePanel.getByRole('button',{name:'Zapisz wygląd'}).click();
+  await appearancePanel.getByText('Zapisano ustawienia wyglądu.').waitFor();
+  await checkAppearance('light','green');
+  await switchAccount('skarbnik@demo');await go('profile');
+  await checkAppearance('light','green');await chooseAppearance('dark','slate');await checkAppearance('dark','slate');
+  await go('invoices');await checkAppearance('dark','slate');
+  await switchAccount('pracownik@demo');await go('profile');await checkAppearance('dark','amber');
+  await page.getByRole('button',{name:'Wyloguj'}).click();
+  await page.getByRole('heading',{name:'Zaloguj się'}).waitFor();await checkAppearance('light','green');
+  await login('nowy-kierownik','Prywatne-testowe-123');await go('profile');await checkAppearance('light','purple');
+  assert.equal(await themeRoot.getAttribute('data-theme-preference'),'system');
+  await switchAccount('admin@demo');
   await go('today');
   const personalUrl = new URL('osobisty.html', url).href;
   await page.getByRole('link',{ name:/budżet osobisty/ }).click();

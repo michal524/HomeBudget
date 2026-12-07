@@ -546,3 +546,12 @@ button.secondary,.expense-documents summary {color:var(--theme-accentText)}
 .appearance-actions{justify-content:flex-start}
 @media(max-width:680px){.theme-options,.accent-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.theme-options{grid-template-columns:1fr}.appearance-option{padding:9px;gap:6px}.accent-swatch{width:19px;height:19px}}
+
+.calendar-day:hover{color:var(--theme-accentText)}
+.calendar-day.current:hover{color:var(--theme-onPrimary);background:var(--theme-hover)}
+.faculty-legend span:nth-child(3):before{background:var(--theme-track)}
+[data-theme="dark"] .calendar-day.current:focus-visible{outline-color:var(--theme-focus)}
+[data-theme="dark"] .faculty-metrics:not(.faculty-counts) .faculty-metric:nth-child(2){border-color:var(--theme-accentBorder)}
+[data-theme="dark"] .notification-badge{background:#a65a25;color:#fff}
+[data-theme="dark"] .nav-group a[aria-current=page]{box-shadow:inset 3px 0 var(--theme-tint)}
+@media(max-width:840px){[data-theme="dark"] .nav-group a[aria-current=page]{box-shadow:inset 0 -3px var(--theme-tint)}}
