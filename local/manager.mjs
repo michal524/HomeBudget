@@ -74,7 +74,7 @@ export function controller(root,{remote=upstream,port=3000,openBrowser=true}={})
   };
   const pathFor=id=>{ensure(idPattern.test(id),'Nieprawidłowy identyfikator wersji.');return join(releases,id);};
   const backupPath=name=>{ensure(backupPattern.test(name),'Nieprawidłowy identyfikator kopii.');return join(backups,name);};
-  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active,HOMEBUDGET_RUNNING_FILE:runningFile});
+  const env=(s,db=dbPath)=>({...process.env,PORT:String(port),CLUB_DB_PATH:db,HOMEBUDGET_LOCAL_TOKEN:s.token,HOMEBUDGET_RELEASE:s.active,HOMEBUDGET_RUNNING_FILE:runningFile,HOMEBUDGET_MAIL_CONFIG:join(home,'Poczta.json')});
   async function control(s,action='status'){
     try{
       const response=await fetch(url+'/api/local-control/'+action,{method:action==='stop'?'POST':'GET',headers:{'X-HomeBudget-Control':s.token},signal:AbortSignal.timeout(1500)});
