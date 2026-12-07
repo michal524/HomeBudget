@@ -5,9 +5,30 @@ import { clubRouter } from './club-api.js';
 import { installFacultyDashboard } from './database/faculty-dashboard.js';
 
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mailConfigPath, smtpConfig } from './mail/gmail.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// Regression: managed releases must find the stable mail configuration even
+// when an older controller omits (or passes an outdated) SMTP path.
+const mailHome=mkdtempSync(join(tmpdir(),'budget-mail-test-'));
+try{
+  const path=join(mailHome,'Poczta.json');
+  const stale=join(mailHome,'old.json');
+  const env={HOMEBUDGET_LOCAL_TOKEN:'a'.repeat(64),HOMEBUDGET_RUNNING_FILE:join(mailHome,'server.running')};
+  const fixture={user:'sender@gmail.com',appPassword:'abcdefghijklmnop'};
+  writeFileSync(path,JSON.stringify(fixture));
+  assert.equal(mailConfigPath(env),path);
+  assert.equal(mailConfigPath({...env,HOMEBUDGET_MAIL_CONFIG:stale}),path);
+  assert.deepEqual(smtpConfig(mailConfigPath(env)),{user:fixture.user,pass:fixture.appPassword});
+  assert.equal(mailConfigPath({HOMEBUDGET_MAIL_CONFIG:stale}),stale);
+  assert.equal(mailConfigPath({HOMEBUDGET_RUNNING_FILE:env.HOMEBUDGET_RUNNING_FILE}),undefined);
+  assert.equal(mailConfigPath({...env,HOMEBUDGET_LOCAL_TOKEN:'invalid',HOMEBUDGET_MAIL_CONFIG:stale}),stale);
+  rmSync(path);
+  assert.equal(smtpConfig(mailConfigPath(env)),null);
+  writeFileSync(path,'invalid json');
+  assert.equal(smtpConfig(mailConfigPath(env)),null);
+}finally{rmSync(mailHome,{recursive:true,force:true});}
 // Test an actual old schema, with dependent foreign keys and nonzero budget.
 const migrationDb=new DatabaseSync(':memory:');
 try {
