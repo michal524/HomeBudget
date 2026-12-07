@@ -1,6 +1,6 @@
 import {randomBytes,randomInt,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {emailAddress} from '../mail/gmail.js';
-export const mailSchema=CREATE TABLE IF NOT EXISTS member_mail_security(
+export const mailSchema=`CREATE TABLE IF NOT EXISTS member_mail_security(
  member_id TEXT PRIMARY KEY REFERENCES members(id),
  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
  login_codes INTEGER NOT NULL DEFAULT 0 CHECK(login_codes IN(0,1)),
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS mail_cooldowns(
 CREATE TABLE IF NOT EXISTS mail_recovery_codes(
  digest TEXT PRIMARY KEY,member_id TEXT NOT NULL REFERENCES members(id)
 ) STRICT;
-;
+`;
 // Short codes are protected by a process-local HMAC key; after a server restart
 // outstanding mail challenges expire. Recovery codes have 128 bits of entropy.
 const key=randomBytes(32);
