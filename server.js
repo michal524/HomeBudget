@@ -2,6 +2,7 @@ import express from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { writeFileSync, rmSync } from 'node:fs';
 import { clubRouter } from './club-api.js';
+import { gmailMailer } from './mail/gmail.js';
 import { pool, demoEmail } from './database/connection.js';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,10 @@ if(installed){
 const root = fileURLToPath(new URL('.', import.meta.url));
 const bundle = await build({ absWorkingDir: root, entryPoints: ['dashboard.jsx','club.jsx'], outdir:'dist', bundle: true, minify: true, write: false, define: { 'process.env.NODE_ENV': '"production"', LOCAL_INSTALLATION: JSON.stringify(installed) } });
 const app = express();
-const router=clubRouter();
+const mailer=gmailMailer();
+// Only log configuration status, never credentials, addresses or codes.
+if(installed)console.log('HomeBudget SMTP: '+(mailer.configured?'konfiguracja wczytana (wysyłka niezweryfikowana)':'brak lub nieprawidłowy Poczta.json w katalogu instalacji'));
+const router=clubRouter({mailer});
 app.use('/api/club', router);
 if(installed){
   app.use('/api/local-control',(req,res,next)=>{
