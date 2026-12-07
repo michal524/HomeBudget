@@ -124,14 +124,14 @@ try {
   const invitationUrl = await invitation.getAttribute('href');
   await invitation.click();
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
-  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByLabel('Hasło',{exact:true}).fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Utwórz konto'}).click();
   await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
   assert.equal(await nav.locator('a[href="#invoices"]').count(),0);
   assert.equal(await metrics.count(),0);
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await page.getByLabel('Login',{exact:true}).fill('test-pracownik');
-  await page.getByLabel('Hasło').fill('lokalne-demo-123');
+  await page.getByLabel('Hasło',{exact:true}).fill('lokalne-demo-123');
   await page.getByRole('button',{name:'Zaloguj się'}).click();
   await page.getByText('Twoje konto oczekuje na nadanie dostępu przez administratora.').waitFor();
   await page.goto(invitationUrl);
