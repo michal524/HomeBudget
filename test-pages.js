@@ -136,7 +136,7 @@ try {
     if(await userRow.getByText('Nowe konto – oczekuje na nadanie dostępu.',{exact:false}).count()){
       await userRow.getByRole('button',{name:'Zaznacz wszystkie moduły'}).click();
       await userRow.getByRole('button',{name:'Zapisz dostęp do modułów'}).click();
-      await userRow.getByText('Dostosuj dostęp dla tego konta.',{exact:false}).waitFor();
+      await userRow.getByText('Zapisano dostęp do modułów.',{exact:true}).waitFor();
     }
     await userRow.getByLabel('Dział',{exact:true}).selectOption(department);
     await userRow.getByLabel('Rola',{exact:true}).selectOption(role);
@@ -500,7 +500,7 @@ try {
   await newManagerRow.getByRole('button',{name:'Edytuj konto nowy-kierownik'}).click();
   await newManagerRow.getByRole('button',{name:'Zaznacz wszystkie moduły'}).click();
   await newManagerRow.getByRole('button',{name:'Zapisz dostęp do modułów'}).click();
-  await newManagerRow.getByText('Dostosuj dostęp dla tego konta.',{exact:false}).waitFor();
+  await newManagerRow.getByText('Zapisano dostęp do modułów.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Wyloguj'}).click();
   await login('nowy-kierownik',temp);
   await page.getByRole('heading',{name:'Ustaw własne hasło'}).waitFor();

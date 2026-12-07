@@ -38,7 +38,7 @@ export function saveModules(get,rows,run,id,input){
 export function documentAccess(actor,expense){
  if(!expense)return false;
  return expense.member_id===actor.id&&canModule(actor,'my-expenses')||
-   actor.role==='treasurer'&&(expense.status==='pending'?canModule(actor,'decision-queue'):canModule(actor,'decision-history')||canModule(actor,'invoices'));
+   actor.role==='treasurer'&&(expense.status==='pending'?canModule(actor,'decision-queue'):canModule(actor,'decision-history'));
 }
 export function restrictLedger(result,actor){
  const has=k=>canModule(actor,k);
@@ -66,7 +66,7 @@ export function restrictWorkspace(result,actor){
  if(!has('dashboard'))delete result.dashboard;
  if(!has('analytics'))delete result.analytics;
  if(!has('calendar'))result.events=[];
- if(!has('my-expenses')&&!has('dashboard')&&!has('budget-report')&&!has('analytics')&&result.department)result.department={id:result.department.id,name:result.department.name};
+ if(!has('my-expenses')&&!has('dashboard')&&!has('budget-report')&&result.department)result.department={id:result.department.id,name:result.department.name};
  if(!has('my-expenses')&&!has('category-report'))result.categories=[];
  if(!['dashboard','my-expenses','budget-report','category-report','analytics','archives','decision-history','decision-queue','invoices','corrections','legacy'].some(has))delete result.period;
  result.permissions={...result.permissions,submit_expenses:result.permissions.submit_expenses&&has('my-expenses'),decide_expenses:result.permissions.decide_expenses&&(has('decision-queue')||has('decision-history')||has('invoices')||has('suppliers'))};

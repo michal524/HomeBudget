@@ -295,7 +295,7 @@ function Users({ data, update, changeStatus, reset, saveModules }) {
           <small>Uprawnienia do operacji obowiązują tylko dla wskazanej roli. Kierownik działu ma wyłącznie podgląd finansowy swojego działu, niezależnie od ustawień dodatkowych. Skarbnik zawsze widzi oba raporty; można wyłączyć podejmowanie decyzji. Pracownik zachowuje podgląd własnych zgłoszeń i podstawowych danych swojego działu.</small>
         </fieldset>
         <button disabled={busy}>Zapisz zmiany</button><button type="button" className="secondary" disabled={busy} onClick={()=>setEditing(null)}>Anuluj</button>
-      </form>}{editing===user.id&&user.modules&&<ModuleAccess key={user.id+'-'+user.modules.revision+'-'+user.role} user={user} save={saveModules}/>}</li>)}</ul>
+      </form>}{editing===user.id&&user.modules&&<ModuleAccess key={user.id+'-'+user.role} user={user} save={saveModules}/>}</li>)}</ul>
     {!visible.length && <p>Brak kont pasujących do wyszukiwania.</p>}<p role="status">{message}</p>{resetCode && <div className="reset-code"><p>Kod ważny 15 minut. Przekaż go użytkownikowi bezpiecznym kanałem. Nie zapisuj go w dzienniku.</p><input aria-label="Kod resetowania" readOnly value={resetCode} onFocus={e=>e.target.select()}/><button className="secondary" onClick={()=>setResetCode('')}>Ukryj kod</button></div>}</section>;
 }
 function Departments({ data, save }) {

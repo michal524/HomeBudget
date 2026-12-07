@@ -74,7 +74,8 @@ export function attachDocument(get,run,actor,expenseId,id,input) {
 }
 export function readDocument(get,actor,id) {
   const doc=get(`SELECT ${metadata},d.content,e.member_id,e.status FROM expense_documents d JOIN expenses e ON e.id=d.expense_id WHERE d.id=?`,[id]);
-  if(!doc||!canRead(doc,actor)) fail('Nie znaleziono dokumentu.',404);
+  const linked=doc&&actor.modules&&actor.role==='treasurer'&&canModule(actor,'invoices')&&doc.status==='approved'&&get('SELECT id FROM registered_invoices WHERE document_id=? AND void_at IS NULL',[id]);
+  if(!doc||(!canRead(doc,actor)&&!linked)) fail('Nie znaleziono dokumentu.',404);
   return {name:doc.name,mime:doc.mime,content:doc.content};
 }
 export function settleExpense(get,run,actor,id,input) {

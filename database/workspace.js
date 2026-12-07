@@ -128,6 +128,7 @@ export function enrichWorkspace(get,rows,actor,result){
  result.events=[...(canModule(actor,'calendar')?result.events:[]),...(canModule(actor,'calendar')?result.ledger?.events||[]:[])].sort((a,b)=>a.event_date.localeCompare(b.event_date)||a.event_time.localeCompare(b.event_time)||a.id.localeCompare(b.id));
  result.analytics=canModule(actor,'analytics')?analyticsSnapshot(rows,result):undefined;
  if(result.analytics&&!canModule(actor,'category-report'))result.analytics.categories=[];
+ if(result.analytics&&!canModule(actor,'invoices')){delete result.analytics.invoiceRows;delete result.analytics.invoiceScope;}
  const read=new Set(rows('SELECT notification_key FROM notification_reads WHERE member_id=?',[actor.id]).map(r=>r.notification_key));
  result.notifications=[...notificationItems(result,result.calendarToday),...newAccountNotices(rows,actor)].map(item=>({...item,read:read.has(item.key)}));
  return result;
