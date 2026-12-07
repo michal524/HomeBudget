@@ -81,7 +81,7 @@ function Account({ signIn, recover, notice }) {
     {register&&<RegistrationFields load={registrationDepartments}/>}
     <button disabled={busy}>{register ? 'Utwórz konto' : 'Zaloguj się'}</button></form>
     <div className="auth-links"><span>{register?'Masz już konto?':'Nie masz jeszcze konta?'}</span><button type="button" className="secondary auth-link" disabled={busy} onClick={()=>{setRegister(!register);setMessage('');}}> {register ? 'Mam już konto' : 'Załóż konto'}</button></div>
-    <button type="button" className="secondary auth-recover" onClick={recover}>Nie pamiętam hasła</button>
+    {!register&&<button type="button" className="secondary auth-recover" onClick={recover}>Nie pamiętam hasła</button>}
     <p className="auth-message" role="status">{message || (!register?notice:'')}</p></section>;
 }
 

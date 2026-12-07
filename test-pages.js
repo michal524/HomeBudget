@@ -47,6 +47,7 @@ try {
   await page.getByRole('button',{name:'Pokaż hasło'}).click();assert.equal(await page.getByLabel('Hasło',{exact:true}).getAttribute('type'),'text');
   await page.getByRole('button',{name:'Ukryj hasło'}).click();assert.equal(await page.getByLabel('Hasło',{exact:true}).getAttribute('type'),'password');
   await page.getByLabel('Hasło',{exact:true}).fill('');
+  await page.getByLabel('Hasło',{exact:true}).blur();
   await page.screenshot({path:visualDir+'/01-logowanie.png',fullPage:true});
   await page.getByRole('button',{name:'Załóż konto',exact:true}).click();
   await page.getByLabel('Deklarowany dział / wydział').locator('option[value="architecture"]').waitFor({state:'attached'});
