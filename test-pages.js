@@ -717,8 +717,13 @@ try {
   await login('nowy-kierownik','Prywatne-testowe-123');
   await go('access-workflow');
   const newForm=page.getByRole('region',{name:'Nowy wniosek o dostęp'});
-  const selected=await newForm.getByLabel('Pracownik',{exact:true}).locator('option').filter({hasText:'workflow-browser'}).getAttribute('value');
-  await newForm.getByLabel('Pracownik',{exact:true}).selectOption(selected);
+  await newForm.waitFor();
+  const selectWorker=newForm.getByRole('combobox',{name:'Pracownik',exact:true});
+  assert.equal(await selectWorker.count(),1,await newForm.innerText());
+  const options=await selectWorker.locator('option').evaluateAll(nodes=>nodes.map(n=>({id:n.value,label:n.textContent})));
+  const selected=options.find(o=>o.label.includes('workflow-browser'));
+  assert.ok(selected,JSON.stringify(options));
+  await selectWorker.selectOption(selected.id);
   await newForm.getByLabel('Moje wydatki',{exact:true}).check();
   await newForm.getByLabel('Faktury i płatności',{exact:true}).check();
   await newForm.getByLabel('Uzasadnienie wniosku').fill('Obsługa wydatków i faktur');

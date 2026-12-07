@@ -568,7 +568,7 @@ function workspaceGroups(data) {
   if(data.corrections?.length)reports.push(['corrections','Korekty finansowe','history']);
   if(data.archives?.length)reports.push(['archives','Archiwum','archive']);
   if(data.legacy?.length)reports.push(['legacy','Wcześniejsze zgłoszenia','archive']);
-  if(data.accessWorkflow)management.push(['access-workflow',data.accessWorkflow.canPropose?'Wnioski o dostęp':'Mój wniosek o dostęp','file',data.accessWorkflow.canDecide?data.accessWorkflow.requests.filter(r=>r.status==='pending').length:undefined]);
+  if(data.accessWorkflow)management.push(['access-workflow',data.accessWorkflow.canPropose?'Wnioski o dostęp':'Mój wniosek o dostęp','file',data.accessWorkflow.canDecide?data.accessWorkflow.requests.filter(r=>r.status==='pending').length:data.accessWorkflow.canPropose?data.accessWorkflow.people.filter(p=>!p.assigned_department&&!data.accessWorkflow.requests.some(r=>r.target_id===p.id)).length+data.accessWorkflow.requests.filter(r=>r.status==='returned').length:undefined]);
   const finance=data.ledger?[['invoices','Faktury i płatności','file',data.ledger.invoices.filter(r=>r.status==='overdue').length],...(data.ledger.suppliers?[['suppliers','Kontrahenci','building']]:[])]:[];
   return [['Pulpit',overview],['Faktury i płatności',finance],['Organizacja',[['calendar','Kalendarz wydarzeń','calendar'],['notifications','Powiadomienia','bell',data.notifications?.filter(n=>!n.read).length],['profile','Mój profil','person'],['accessibility','Dostępność','accessibility']]],['Zarządzanie',management],['Raportowanie',reports]].map(([label,items])=>[label,items.filter(([id])=>id==='access-workflow'?Boolean(data.accessWorkflow):canModule(data,id))]);
 }
